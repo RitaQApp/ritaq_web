@@ -1,1 +1,1 @@
-export default "<details><summary>1.- GENERALIDADES</summary><div class=\"contenidoDoc\"><p>Denominación social</p><p>Nombre comercial</p><p>NIF</p><p>Domicilio social</p><p>Actividad</p><p>Presentación</p><p>Composición</p><p>Centros de trabajo</p><p>Productos y servicios</p><p>Sistemas de gestión</p></div></details>";
+export default `<details><summary>1.- GENERALIDADES</summary><div class="contenidoDoc">Asignación de elementos pendiente de desarrollo.</div></details>`;
