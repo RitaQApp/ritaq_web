@@ -1,6 +1,6 @@
-import {el,btn,field} from './dom.js';
-import {nodo} from './datos.js';
-import {contenido,tabla} from './bloques.js';
+import {el,btn,field} from './dom.js?v=20261207-1919';
+import {nodo} from './datos.js?v=20261207-1919';
+import {contenido,tabla} from './bloques.js?v=20261207-1919';
 const states=new WeakMap();
 export function estructura(p,doc,refresh){
  const s=states.get(doc)||{chapter:null,section:null};states.set(doc,s);

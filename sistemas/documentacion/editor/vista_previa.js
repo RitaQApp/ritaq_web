@@ -1,2 +1,2 @@
-import {el} from './dom.js';
+import {el} from './dom.js?v=20261207-1919';
 export function vista(p,doc){el('h2',p,doc.titulo);el('p',p,[doc.codigo,'Rev. '+doc.revision,doc.fecha].filter(Boolean).join(' · '));function tree(parent){for(const b of parent.children){if(b.tipo==='capitulo'||b.tipo==='apartado'){el(b.tipo==='capitulo'?'h3':'h4',p,b.numero+' '+b.titulo);tree(b);}else if(b.tipo==='texto'){const x=el('p',p,b.texto);x.style.whiteSpace='pre-wrap';}else if(b.tipo==='tabla'){const t=el('table',p);for(const row of b.filas){const tr=el('tr',t);for(const cell of row)el('td',tr,cell);}if(b.pie)el('p',p,b.pie);}else if(b.imagen){const im=el('img',p);im.src=b.imagen;if(b.pie)el('p',p,b.pie);}}}tree(doc);}
