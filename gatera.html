@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RitaQ© | Gatera</title>
+<style>
+@font-face{font-family:Tecnico;src:url('tecnico.ttf') format('truetype')}
+:root{--turquesa:#008B95;--azul:#002060}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#fff;color:var(--azul);font-family:Tecnico,Arial,sans-serif}header{height:85px;background:var(--turquesa);color:white;display:flex;align-items:center;padding:0 30px}header img{max-height:60px;max-width:180px;object-fit:contain}main{flex:1;display:flex;align-items:center;justify-content:center;padding:25px}.gatera{width:100%;max-width:380px;text-align:center}h1{color:var(--turquesa);font-size:30px;margin-bottom:8px}.subtitulo{margin-bottom:35px}label{display:block;text-align:left;margin:18px 0 6px}input{width:100%;height:45px;padding:10px 12px;border:1px solid var(--turquesa);border-radius:6px;background:white;color:var(--azul);font:inherit}input:focus{outline:2px solid var(--turquesa);outline-offset:2px}button{width:100%;height:48px;margin-top:30px;background:rgba(0,139,149,.30);border:2px solid var(--turquesa);border-radius:8px;color:var(--turquesa);font:inherit;font-weight:bold;cursor:pointer}button:hover{background:rgba(0,139,149,.45)}#mensaje{min-height:40px;margin-top:15px;font-size:14px;color:#b00020}footer{text-align:center;padding:20px}footer a{color:var(--turquesa);text-decoration:none}
+</style>
+</head>
+<body>
+<header><img src="rita_blanco.png" alt="RitaQ©" onerror="this.replaceWith(document.createTextNode('RitaQ©'))"></header>
+<main><div class="gatera"><h1>Gatera</h1><p class="subtitulo">Acceso de administración</p>
+<form id="acceso"><label for="usuario">Usuario</label><input type="text" id="usuario" name="usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required><label for="clave">Contraseña</label><input type="password" id="clave" name="clave" autocomplete="current-password" required><button type="submit">ACCEDER</button><div id="mensaje" role="status"></div></form>
+</div></main>
+<footer><a href="https://www.ritaq.es">Volver a RitaQ©</a></footer>
+<script>document.getElementById('acceso').addEventListener('submit',function(event){event.preventDefault();document.getElementById('mensaje').textContent='Servicio de identificación pendiente de conectar.';document.getElementById('clave').value='';});</script>
+</body></html>
