@@ -1,0 +1,6 @@
+const base='/00_RITAQ/00_MAESTROS/';
+async function token(){return window.obtenerDropboxAccessToken();}
+async function api(endpoint,args,body){const content=endpoint==='upload'||endpoint==='download';const r=await fetch((content?'https://content.dropboxapi.com':'https://api.dropboxapi.com')+'/2/files/'+endpoint,{method:'POST',headers:{Authorization:'Bearer '+await token(),...(content?{'Dropbox-API-Arg':JSON.stringify(args),...(endpoint==='upload'?{'Content-Type':'application/octet-stream'}:{})}:{'Content-Type':'application/json'})},body:content?body:JSON.stringify(args)});if(!r.ok)throw Error('Dropbox '+r.status+': '+await r.text());return r;}
+export async function listar(family){let r=await (await api('list_folder',{path:base.slice(0,-1)})).json(), entries=r.entries;while(r.has_more){r=await (await api('list_folder/continue',{cursor:r.cursor})).json();entries.push(...r.entries);}return entries.filter(x=>x.name.startsWith('ID_'+family+'_')&&x.name.endsWith('.json'));}
+export async function leer(path){return (await api('download',{path})).json();}
+export async function grabar(doc){const path=base+'ID_'+doc.family+'_'+doc.id+'.json';const meta=await (await api('upload',{path,mode:'overwrite',autorename:false},JSON.stringify(doc))).json();if(!meta.id)throw Error('Guardado no confirmado');return meta;}
