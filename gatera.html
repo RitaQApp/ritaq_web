@@ -15,5 +15,7 @@
 <form id="acceso"><label for="usuario">Usuario</label><input type="text" id="usuario" name="usuario" autocomplete="username" autocapitalize="off" spellcheck="false" required><label for="clave">Contraseña</label><input type="password" id="clave" name="clave" autocomplete="current-password" required><button type="submit">ACCEDER</button><div id="mensaje" role="status"></div></form>
 </div></main>
 <footer><a href="https://www.ritaq.es">Volver a RitaQ©</a></footer>
-<script>document.getElementById('acceso').addEventListener('submit',function(event){event.preventDefault();document.getElementById('mensaje').textContent='Servicio de identificación pendiente de conectar.';document.getElementById('clave').value='';});</script>
+<script src="la_puta_pagina_de_los_putos_tokens_ritaq.js"></script><script src="gatera_usuarios.js"></script><script>
+document.getElementById('acceso').onsubmit=async e=>{e.preventDefault();const m=document.getElementById('mensaje'),b=e.target.querySelector('button'),c=document.getElementById('clave');b.disabled=true;m.textContent='Conectando con Dropbox...';try{const u=await buscarUsuario(document.getElementById('usuario').value,c.value);if(!u){m.textContent='Usuario o contraseña incorrectos.';return;}iniciarSesion(u);location.href='gatera_interior.html';}catch(err){m.textContent='Error de conexión o identificación: '+err.message;}finally{b.disabled=false;c.value='';}};
+</script>
 </body></html>
