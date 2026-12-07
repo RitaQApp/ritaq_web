@@ -1,8 +1,8 @@
 "use strict";
 (function () {
 const DROPBOX_APP_KEY = "ebh9hfdkjyl2cds";
-const DROPBOX_APP_SECRET = "INTRODUCIR_SECRETO";
-const DROPBOX_REFRESH_TOKEN = "INTRODUCIR_REFRESH_TOKEN";
+const DROPBOX_APP_SECRET = "843l5cyx8wmt0uf";
+const DROPBOX_REFRESH_TOKEN = "CabRB2F5BcEAAAAAAAAAAR173hM-Kgq8Ih1Sw-yL-f8nMl4QKRwP2CMCDBNGeNgt";
 let DROPBOX_ACCESS_TOKEN = "";
 let DROPBOX_ACCESS_TOKEN_EXPIRA = 0;
 async function obtenerDropboxAccessToken() {
