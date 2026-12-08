@@ -1,0 +1,1 @@
+export default {"titulo": "1.- Alta, Edición y Eliminación de Clientes / Usuarios", "icono": "<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M2 21v-3a7 7 0 0 1 14 0v3M17 5a3 3 0 0 1 0 6M22 21v-3a6 6 0 0 0-4-6\"/>"};
