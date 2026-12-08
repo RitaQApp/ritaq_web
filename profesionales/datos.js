@@ -1,0 +1,6 @@
+const base='/00_RITAQ/00_MAESTROS/';
+export async function leer(nombre){const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+await window.obtenerDropboxAccessToken(),'Dropbox-API-Arg':JSON.stringify({path:base+nombre})}});if(!r.ok)throw Error('Dropbox: '+r.status);return {datos:await r.json(),rev:JSON.parse(r.headers.get('Dropbox-API-Result')||'{}').rev};}
+export async function guardar(nombre,datos,rev){const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{Authorization:'Bearer '+await window.obtenerDropboxAccessToken(),'Content-Type':'application/octet-stream','Dropbox-API-Arg':JSON.stringify({path:base+nombre,mode:rev?{'.tag':'update',update:rev}:'add',autorename:false,mute:true,strict_conflict:true})},body:JSON.stringify(datos,null,2)});if(!r.ok)throw Error('Dropbox: '+r.status+'; recarga antes de reintentar');return (await r.json()).rev;}
+export const maestro='03_CLIENTES_LIFELEARNING.json';
+export function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
+export function boton(text,fn){const b=el('button',text);b.type='button';b.onclick=fn;return b;}
