@@ -1,0 +1,3 @@
+export function prefijo(c){const n=c.nombre.toLowerCase();if(n.includes('lifelearning'))return '001';if(n.includes('sicte'))return '002';if(n.includes('colegio')&&n.includes('ingenier'))return '003';const p=String(c.codigo??'').padStart(3,'0');if(/^\d{3}$/.test(p)&&Number(p)>=4)return p;throw Error('Falta código de consultora: '+c.nombre);}
+export function codigo(c,n,a=26){if(!Number.isInteger(n)||n<1||n>999)throw Error('Número de cliente inválido');return prefijo(c)+String(n).padStart(3,'0')+String(a).slice(-2).padStart(2,'0');}
+export function codigoExistente(c,x){if(/^\d{8}$/.test(x.codigo))return x.codigo;return codigo(c,Number(x.numero??String(x.codigo).split('-').pop()),x.anio_alta??26);}
