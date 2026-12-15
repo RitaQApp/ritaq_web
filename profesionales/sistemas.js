@@ -1,7 +1,7 @@
 export default {titulo:'2.- Sistemas de los Clientes',icono:'<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>'};
 import {iniciar,guardar,maestro,el,boton} from './datos.js?v=16';
 import catalogo from '../sistemas/menu.js';
-import {constructor} from './constructor.js?v=39';
+import {constructor} from './constructor.js?v=40';
 export async function abrir(p,id){
  const opciones=[...new DOMParser().parseFromString(catalogo,'text/html').querySelectorAll('.sistemasGrandes button')].map(b=>b.textContent.trim());if(!opciones.length)throw Error('No se encuentra el catálogo de sistemas de Gatera.');
  let {datos,rev}=await iniciar(id);const buscar=el('input'),lista=el('div'),estado=el('p');buscar.placeholder='Buscar nombre, NIF o código';const ventana=el('dialog');ventana.style.cssText='width:min(90%,650px);border:2px solid #008B95;border-radius:8px;color:#008B95;font:inherit';
