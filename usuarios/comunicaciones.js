@@ -1,4 +1,4 @@
-import {cargar,cambiar,emitir,plazos} from '../comunicaciones/datos.js?v=41';
+import {cargar,cambiar,emitir,plazos} from '../comunicaciones/datos.js?v=42';
 import {el,boton} from '../profesionales/datos.js?v=16';
 export function comunicaciones(co,c,actor,acceso){
  const id=actor?.id||'organizacion',nombre=actor?[actor.nombre,actor.apellidos].join(' '):c.nombre;
