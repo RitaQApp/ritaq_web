@@ -26,3 +26,12 @@ header{justify-content:flex-start;gap:18px;flex-wrap:wrap}#identidad{display:fle
 .clientes-ancho #modulo .registro{padding:3px 8px;row-gap:0}
 .clientes-ancho #modulo .registro button{padding:5px 10px;margin:2px 0;line-height:1.15}
 .clientes-ancho #modulo .registro .logo-cliente{height:34px}
+
+/* Evitar solapamientos incluso con columnas definidas en linea. */
+.clientes-ancho #modulo .registro{grid-template-columns:110px 140px minmax(180px,1fr) auto auto!important;column-gap:12px}
+.clientes-ancho #modulo .registro .logo-cliente{width:130px;max-width:100%;height:34px;min-width:0;object-fit:contain;justify-self:center}
+.clientes-ancho #modulo .registro .nombre-cliente{min-width:0;max-width:100%}
+
+.clientes-ancho #modulo .registro{grid-template-columns:70px 190px minmax(180px,1fr) auto auto!important;column-gap:18px}
+.clientes-ancho #modulo .registro.registro-sistemas{grid-template-columns:70px 190px minmax(180px,1fr) auto!important}
+.clientes-ancho #modulo .registro .logo-cliente{width:170px;max-width:100%;height:34px;min-width:0;object-fit:contain;justify-self:center}
