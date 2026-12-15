@@ -1,7 +1,8 @@
+import {comunicaciones} from './comunicaciones.js?v=41';
 import catalogo from '../sistemas/menu.js';
 const $=id=>document.getElementById(id);
-const abrir=(titulo,detalle,acceso=false)=>{$('portada').hidden=true;$('visor').hidden=false;$('contenido').textContent=titulo;$('detalle').textContent=detalle;$('cambiar').hidden=!acceso;};
-export function mostrarPortada(cliente,actor,gestion){
+const abrir=(titulo,detalle,acceso=false)=>{document.getElementById('panelComunicaciones')?.remove();$('portada').hidden=true;$('visor').hidden=false;$('contenido').textContent=titulo;$('detalle').textContent=detalle;$('cambiar').hidden=!acceso;};
+export function mostrarPortada(cliente,actor,gestion,co){
  const doc=new DOMParser().parseFromString(catalogo,'text/html');
  const permisos=Array.isArray(cliente.sistemas)?cliente.sistemas:[];
  for(const [origen,destino,comun] of [['.sistemasComunes button','comunes',true],['.sistemasGrandes button','sistemas',false]]){
@@ -11,7 +12,6 @@ export function mostrarPortada(cliente,actor,gestion){
   }
  }
  $('portada').hidden=false;$('visor').hidden=true;
- $('accesos').disabled=!!actor&&actor.funcion!=='Administrador del Sistema (QM)'; $('accesos').onclick=()=>{abrir('00.- Gestión de Accesos','');document.getElementById('gestionAccesos')?.remove();$('visor').append(gestion());}; $('avisos').disabled=!!actor&&!actor.permisos.includes('0.- Avisos y comunicaciones');
- $('avisos').onclick=()=>abrir('0.- Avisos y comunicaciones','Módulo de comunicaciones pendiente de conexión.');
- $('volver').onclick=()=>{document.getElementById('gestionAccesos')?.remove();$('visor').hidden=true;$('portada').hidden=false;};
+ $('accesos').disabled=!!actor&&actor.funcion!=='Administrador del Sistema (QM)'; $('accesos').onclick=()=>{abrir('00.- Gestión de Accesos','');document.getElementById('gestionAccesos')?.remove();$('visor').append(gestion());}; $('avisos').disabled=false; comunicaciones(co,cliente,actor,$('avisos'));
+ $('volver').onclick=()=>{document.getElementById('panelComunicaciones')?.remove();document.getElementById('gestionAccesos')?.remove();$('visor').hidden=true;$('portada').hidden=false;};
 }
