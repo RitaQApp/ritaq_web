@@ -1,5 +1,5 @@
 import {crearAccesos,verificar,maestroIndividual} from './accesos.js?v=31';
-import {mostrarPortada} from './portada.js?v=47';
+import {mostrarPortada} from './portada.js?v=48';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
 import {leer,guardar,maestro,el,boton} from '../profesionales/datos.js?v=16';
 import {codigoExistente} from './codigos.js?v=21';
