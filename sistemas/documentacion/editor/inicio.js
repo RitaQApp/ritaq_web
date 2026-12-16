@@ -1,11 +1,11 @@
 import {clasificar} from './clasificacion.js?v=20261208-08';
-import {el,btn,field} from './dom.js?v=20261207-1919';import {nuevo} from './datos.js?v=20261207-1919';import {estructura} from './estructura.js?v=20261207-1919';import {vista} from './vista_previa.js?v=35';import {listar,leer,grabar,catalogos,borrarDefinitivo,grabarBorrador,listarBorradores,borrarBorrador} from './almacenamiento.js?v=20261208-08';
-export function montar(){
- const root=document.getElementById('menuDocumentacion');if(!root)return;
- const css=el('link',document.head);css.rel='stylesheet';css.href=new URL('./editor.css?v=20261207-1919',import.meta.url);
+import {el,btn,field} from './dom.js?v=20261207-1919';import {nuevo} from './datos.js?v=20261207-1919';import {estructura} from './estructura.js?v=20261207-1919';import {vista} from './vista_previa.js?v=35';import {listar,leer,grabar,catalogos,borrarDefinitivo,grabarBorrador,listarBorradores,borrarBorrador} from './almacenamiento.js?v=49';
+export function montar(root=document.getElementById('menuDocumentacion')){
+ if(!root)return;
+ const css=el('link',document.head);css.rel='stylesheet';css.href=new URL('./editor.css?v=49',import.meta.url);
  root.querySelectorAll('.contenidoDoc').forEach((host,i)=>{
- const family=String(i+1).padStart(2,'0');host.classList.add('rd-editor');
- let doc=nuevo(family),tab=0,busy=false,dirty=false,mode='editor',original=null,message='';
+ const family=host.dataset.familia||String(i+1).padStart(2,'0');host.classList.add('rd-editor');
+ let doc=nuevo(family),tab=0,busy=false,dirty=false,mode=family==='09'?'new':'editor',original=null,message='';
  const discard=()=>!dirty||confirm('¿Descartar cambios sin grabar?');
  function open(item,source){doc=item;original=source;dirty=false;tab=0;mode='editor';message='';paint();}
  async function task(fn){if(busy)return;busy=true;host.inert=true;try{await fn();}catch(e){message=e.message;const status=host.querySelector('[role=status]');if(status)status.textContent=message;}finally{busy=false;host.inert=false;}}
@@ -33,3 +33,4 @@ export function montar(){
  function finish(copy){save(copy).then(()=>{if(mode==='finals')paint();});}
  btn(host,original?'GUARDAR MODIFICACIONES':'GUARDAR ELEMENTO DEFINITIVO',()=>finish(false));if(original)btn(host,'GUARDAR COMO NUEVO ELEMENTO',()=>finish(true));
  }paint();});}
+

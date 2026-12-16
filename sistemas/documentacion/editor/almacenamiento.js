@@ -1,6 +1,6 @@
 const base='/00_RITAQ/00_MAESTROS/';
 const root=base+'01_INFORMACION_DOCUMENTADA';
-const familias=['01_GENERALIDADES','02_CONTEXTO','03_PARTES_INTERESADAS','04_ALCANCE','05_POLITICAS_COMPROMISOS','06_ROLES_RESPONSABILIDADES','07_LEGISLACION_NORMATIVA','08_OTROS_ASPECTOS'];
+const familias=['01_GENERALIDADES','02_CONTEXTO','03_PARTES_INTERESADAS','04_ALCANCE','05_POLITICAS_COMPROMISOS','06_ROLES_RESPONSABILIDADES','07_LEGISLACION_NORMATIVA','08_OTROS_ASPECTOS','09_AUTOPROTECCION'];
 async function api(endpoint,args,body){const content=['upload','download'].includes(endpoint);const r=await fetch((content?'https://content.dropboxapi.com':'https://api.dropboxapi.com')+'/2/files/'+endpoint,{method:'POST',headers:{Authorization:'Bearer '+await window.obtenerDropboxAccessToken(),...(content?{'Dropbox-API-Arg':JSON.stringify(args),...(endpoint==='upload'?{'Content-Type':'application/octet-stream'}:{})}:{'Content-Type':'application/json'})},body:content?body:JSON.stringify(args)});if(!r.ok){const detail=await r.json().catch(()=>({}));throw Object.assign(Error('Dropbox '+r.status+': '+(detail.error_summary||endpoint)),{detail,status:r.status});}return r;}
 const missing=e=>e.status===409&&e.detail.error_summary?.startsWith('path/not_found');
 async function folder(path){try{await api('create_folder_v2',{path,autorename:false});}catch(e){if(!e.detail?.error_summary?.startsWith('path/conflict/folder'))throw e;}}
@@ -20,3 +20,4 @@ export async function listarBorradores(family){let r;try{r=await (await api('lis
 export async function borrarBorrador(doc){try{await api('delete_v2',{path:rutaBorrador(doc.family,doc.id)});}catch(e){if(!missing(e)&&!e.detail?.error_summary?.startsWith('path_lookup/not_found'))throw e;}}
 
 export async function borrarDefinitivo(entry){const index=root+'/00_INDICE.json';const familia=familias[Number(entry.family)-1];if(!familia||!/^[-a-zA-Z0-9_]+$/.test(entry.id)||entry.path!==root+'/03_ELEMENTOS/'+familia+'/'+entry.id+'.json')throw Error('Ruta inválida');for(let i=0;i<5;i++){const {data,rev}=await read(index);if(!rev||!Array.isArray(data.elementos))throw Error('Índice inválido');try{await write(index,{...data,elementos:data.elementos.filter(x=>x.id!==entry.id)},{'.tag':'update',update:rev});break;}catch(e){if(i===4||!e.detail?.error_summary?.startsWith('path/conflict'))throw e;}}try{await api('delete_v2',{path:entry.path});}catch(e){if(!missing(e)&&!e.detail?.error_summary?.startsWith('path_lookup/not_found'))throw Error('Retirado del índice; archivo pendiente de borrar: '+e.message);}}
+
