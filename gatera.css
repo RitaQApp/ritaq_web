@@ -1,0 +1,36 @@
+:is(#menuPAU,#menuDocumentacion) details.rq-her{display:block;width:100%;min-width:0;box-sizing:border-box;text-align:left;border:1px solid #008b95;margin:10px 0;padding:0;color:#002060;background:white}
+:is(#menuPAU,#menuDocumentacion) .rq-her summary{font:inherit;font-weight:bold;color:#002060;background:#008b954d;cursor:pointer;padding:10px;display:list-item;list-style:revert}
+.rq-her>div{padding:6px;min-width:0}
+.rq-her section{border-top:1px solid #b9d8da;padding:6px 0;display:block}
+.rq-her small{display:block;margin:6px;color:#29486b}
+.rq-her small[role=alert]{color:#a30020}
+.rq-her a.rq-malva{display:inline-block;background:rgba(164,112,191,.30);border:1px solid #9255ad;color:#602581;font:inherit;padding:7px 12px;margin:4px;text-decoration:none}
+:is(#menuPAU,#menuDocumentacion) .rq-her :is(button,select){font:inherit;padding:4px 7px;width:auto;max-width:100%;height:auto;min-height:32px;margin:2px;color:#005a64;cursor:pointer}
+:is(#menuPAU,#menuDocumentacion) .rq-her .rq-guardar{background:#008b954d}
+.rq-her .rq-indices{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rq-her .rq-listado{width:min(100%,58rem);min-width:0;box-sizing:border-box;container:riesgos / inline-size}
+.rq-her .rq-fila{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content 2.2em max-content;
+  align-items:center;
+  gap:6px;
+  padding:4px 0;
+  border-bottom:1px solid #d5e0e5
+}
+.rq-her .rq-nombre{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.22}
+.rq-her .rq-nombre strong,.rq-her .rq-nombre span{display:inline;white-space:normal}
+.rq-her .rq-nombre span{color:#344d69}
+.rq-her .rq-fila>span:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums}
+.rq-her .rq-fila>span:nth-child(3){text-align:center;box-sizing:border-box}
+.rq-her .rq-fila>div{display:flex;flex-wrap:wrap;align-items:center}
+@container riesgos (max-width:39rem){
+  .rq-her .rq-fila{display:flex;flex-wrap:wrap;gap:4px 6px}
+  .rq-her .rq-nombre{flex:0 0 100%}
+  .rq-her .rq-fila>div{min-width:0}
+}
+.rq-her .rq-editor{padding:10px;border:1px solid #008b95;background:#f6fbfb;margin:4px 0}
+:is(#menuPAU,#menuDocumentacion) .rq-her .rq-editor textarea{min-height:52px;resize:vertical}
+.rq-her .rq-editor input{margin:0;padding:5px;height:auto}
+.rq-her [disabled]{opacity:.5}
+.rq-her .rq-previa{margin:6px 0;padding:8px;border:1px solid #008b95}
+#menuDocumentacion .rq-her summary{list-style:none;text-align:left;border:0;border-radius:0}
