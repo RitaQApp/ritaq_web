@@ -1,8 +1,13 @@
 import {el,boton} from '../profesionales/datos.js?v=16';
 import {maestro,indice,grabar,sistemas} from './datos.js';
-import {ventana,tabla,selector,nueva} from './interfaz.js';
+import {ventana,tabla,selector,nueva} from './interfaz.js?v=52';
 export function configurar(doc,notificar){
   return ventana('HER-001 · Evaluación de riesgos · Gatera',async({body,cambio,guardar})=>{
+    const plantilla=el('a','Descargar plantilla en blanco');
+    plantilla.href=new URL('./HER-001_Riesgos.xlsx',import.meta.url).href;
+    plantilla.download='HER-001_Riesgos.xlsx';
+    plantilla.style.cssText='display:inline-block;background:rgba(164,112,191,.30);border:1px solid #9255ad;color:#602581;font:inherit;padding:8px 14px;margin:10px 0 0;text-decoration:none;cursor:pointer';
+    body.append(plantilla);
     const [r,items]=await Promise.all([maestro(),indice()]);
     const vs=r.datos.vinculos;
     const opciones=items.map(x=>[x.id,[x.codigo,x.titulo].filter(Boolean).join(' — ')]).sort((a,b)=>a[1].localeCompare(b[1],'es'));

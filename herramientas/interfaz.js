@@ -1,3 +1,4 @@
+import {importador} from './importar.js';
 import {el,boton} from '../profesionales/datos.js?v=16';
 import {presentar,regla} from './motor.js';
 export function selector(texto,pares,valor,fn){
@@ -74,5 +75,6 @@ export function tabla(p,filas,cambio,generico=false){
   pintar();
   function agregar(f){filas.push(f);cambio();pintar();box.querySelector('tbody tr:last-child textarea')?.focus();}
   p.append(boton(generico?'+ Riesgo genérico':'+ Riesgo específico',()=>agregar(nueva())));
+  if(generico)importador(p,filas,lote=>{for(const f of lote)filas.push(f);cambio();pintar();});
   return agregar;
 }
