@@ -1,0 +1,19 @@
+:is(#menuDocumentacion,#menuPAU) .rd-editor{font-family:Tecnico,sans-serif;color:#002060;text-align:left}:is(#menuDocumentacion,#menuPAU) .rd-editor button{width:auto;height:auto;min-height:34px;padding:7px 10px;margin:3px 0;font:inherit;color:#008b95;border:1px solid #008b95;background:transparent;cursor:pointer}:is(#menuDocumentacion,#menuPAU) .rd-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}:is(#menuDocumentacion,#menuPAU) .rd-tabs button.active{background:rgba(0,139,149,.3)}:is(#menuDocumentacion,#menuPAU) .rd-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}:is(#menuDocumentacion,#menuPAU) .rd-panel{padding:8px;border:1px solid #008b95}:is(#menuDocumentacion,#menuPAU) .rd-block{border:1px solid #008b95;border-radius:4px;padding:8px;margin:8px 0}:is(#menuDocumentacion,#menuPAU) .rd-editor label{display:block;margin:8px 0}:is(#menuDocumentacion,#menuPAU) .rd-editor input,:is(#menuDocumentacion,#menuPAU) .rd-editor textarea{box-sizing:border-box;width:100%;font:inherit}:is(#menuDocumentacion,#menuPAU) .rd-editor textarea{min-height:100px}:is(#menuDocumentacion,#menuPAU) .rd-drop{padding:15px;border:1px dashed #008b95}:is(#menuDocumentacion,#menuPAU) .rd-editor img{max-width:100%;height:auto}:is(#menuDocumentacion,#menuPAU) .rd-editor table{border-collapse:collapse;width:100%}:is(#menuDocumentacion,#menuPAU) .rd-editor td{border:1px solid #008b95;padding:5px}:is(#menuDocumentacion,#menuPAU) .rd-editor [draggable]{cursor:grab}
+.panel:has(:is(#menuDocumentacion,#menuPAU):not([hidden])){width:95vw;max-width:100%;min-width:0}
+
+/* RitaQ - Maquetacion de tablas documentales */
+:is(#menuDocumentacion,#menuPAU) .rd-editor table {
+    width: auto;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    font-size: 1.1em;
+    border-collapse: collapse;
+}
+
+/* RitaQ - Centrado de imagenes documentales */
+:is(#menuDocumentacion,#menuPAU) .rd-editor img {
+    display: block;
+    margin-left: auto;
+    margin-right: auto;
+}
