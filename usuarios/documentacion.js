@@ -1,5 +1,5 @@
 import {comprobarPlan,ordenPlan} from './estado-plan.js?v=60';
-import {imprimir} from './impresion.js?v=60';
+import {imprimir} from './impresion.js?v=61';
 import {lector,visorPlan,tituloPublico} from './lectura.js?v=60';
 import {elegir,seleccion} from '../herramientas/seleccion.js';
 import {leer,claveConsultora,el,boton} from '../profesionales/datos.js?v=16';
