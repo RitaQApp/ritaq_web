@@ -1,6 +1,81 @@
-import {elegir,seleccion,anexar} from '../herramientas/seleccion.js';
+import {comprobarPlan,ordenPlan} from './estado-plan.js?v=60';
+import {imprimir} from './impresion.js?v=60';
+import {lector,visorPlan,tituloPublico} from './lectura.js?v=60';
+import {elegir,seleccion} from '../herramientas/seleccion.js';
 import {leer,claveConsultora,el,boton} from '../profesionales/datos.js?v=16';
 const familias=['Generalidades','Contexto de la Organización','Partes Interesadas','Alcance','Políticas y Compromisos','Roles y Responsabilidades','Legislación y Normativa','Otros Aspectos','Autoprotección'];
-function contenido(p,doc,prefijo){let n=0;for(const b of doc.children||[]){if(b.tipo==='capitulo'||b.tipo==='apartado'){const num=prefijo+'.'+(++n);p.append(el(b.tipo==='capitulo'?'h3':'h4',num+' '+(b.titulo||'')));contenido(p,b,num);}else if(b.tipo==='texto'){const t=el('p',b.texto||'');t.style.whiteSpace='pre-wrap';p.append(t);}else if(b.tipo==='tabla'){const t=el('table');for(const fila of b.filas||[]){const tr=el('tr');for(const celda of fila)tr.append(el('td',String(celda??'')));t.append(tr);}p.append(t);if(b.pie)p.append(el('p',b.pie));}else if(b.tipo==='imagen'){const im=el('img');if(/^data:image\/(png|jpeg|webp|gif);base64,/.test(b.imagen||''))im.src=b.imagen;im.alt=b.pie||'';im.style.maxWidth=b.esProceso===true||b.tipoImagen==='proceso'?'100%':'50%';im.style.height='auto';p.append(im);if(b.pie)p.append(el('p',b.pie));}}}
-function organizacion(c,generador){const d=el('details');d.open=true;d.append(el('summary','1. Información de la Organización'));if(generador){const l=el('label',' Incluir en el documento');const check=el('input');check.type='checkbox';check.checked=true;l.prepend(check);d.append(l);}const t=el('table');t.className='tablaOrganizacion';for(const [k,n,extra] of [['nombre','Razón social'],['nombre_comercial','Nombre comercial'],['nif','NIF'],['direccion','Domicilio social'],['telefono','Teléfono'],['correo','Correo electrónico'],['web','Página web',true],['actividad','Actividad principal',true],['cnae','CNAE',true],['empleados','Número de empleados',true],['centros','Número de centros de trabajo',true],['representante','Representante legal',true],['responsable_sg','Responsable del Sistema de Gestión',true]]){const tr=el('tr'),th=el('th',n),td=el('td',String((extra?c.informacionOrganizacion?.[k]:c[k])??'—'));th.scope='row';tr.append(th,td);t.append(tr);}d.append(t);return d;}
-export async function mostrarDocumentacion(visor,c,co,generador=false){document.getElementById('documentacionCliente')?.remove();const p=el('section');p.id='documentacionCliente';visor.append(p);p.textContent='Cargando información documentada…';try{const ruta='07_DOCUMENTACION_'+claveConsultora(co.id)+'_'+claveConsultora(String(c.codigo))+'.json';let datos;try{({datos}=await leer(ruta));}catch(e){if(!e.ausente)throw e;datos={elementos:[]};}if(!Array.isArray(datos.elementos))throw Error('Maestro de documentación inválido');if(generador){p.replaceChildren();const abrir=boton('GENERAR DOCUMENTO',()=>{abrir.hidden=true;lista.hidden=false;});const lista=el('div');lista.className='selectorNC';lista.hidden=true;const opciones=[{titulo:'Información de la Organización',doc:null},...familias.flatMap((_,i)=>datos.elementos.filter(x=>x.family===String(i+1).padStart(2,'0')).map(doc=>({titulo:doc.titulo||'Sin título',doc})) )];for(const o of opciones){const l=el('label'),check=el('input');check.type='checkbox';check.checked=false;l.append(check,document.createTextNode(o.titulo));lista.append(l);o.check=check;elegir(lista,o);}const generar=boton('GENERAR PDF',()=>{let elegidos;try{elegidos=seleccion(opciones);}catch(e){alert(e.message);return;}if(!elegidos.length){alert('Selecciona al menos un elemento.');return;}const w=window.open('','_blank');if(!w){alert('Permite ventanas emergentes.');return;}const d=w.document;d.title='Información Documentada del Sistema a Demanda';const css=d.createElement('style');css.textContent=`@font-face{font-family:Tecnico;src:url('${new URL('../tecnico.ttf',import.meta.url)}')} @page{size:A4;margin:10mm 15mm 10mm 25mm}body{font-family:Tecnico,sans-serif;color:black;font-size:11pt}table{border-collapse:collapse;width:100%}td,th{padding:3px;text-align:left;border-bottom:1px solid #bbb;font-weight:normal}thead{display:table-header-group}.cab td{border:1px solid #002060;color:#002060;font-size:9pt;padding:2px}.aviso{border:1px solid #c00000;color:#c00000;text-align:center;padding:3px;margin:6px 0}h2,h3,h4{break-after:avoid}img{max-width:100%;display:block;margin:auto}table.her-resultados{font-size:11pt!important}div:has(>table.her-resultados){overflow:visible!important}table.her-resultados th{break-inside:avoid}`;d.head.append(css);const tabla=d.createElement('table'),head=d.createElement('thead'),tr=d.createElement('tr'),td=d.createElement('td');const cab=el('table');cab.className='cab';const r=el('tr');const logo=el('td'),im=el('img');if(/^data:image\//.test(c.logo_azul||'')){im.src=c.logo_azul;im.style.maxHeight='8mm';logo.append(im);}const centro=el('td');centro.style.textAlign='center';centro.append(el('div','SISTEMA INTEGRADO DE GESTIÓN DE '+String(c.nombre||'').toUpperCase()),el('div','Información Documentada del Sistema a Demanda'));const fecha=el('td');fecha.style.textAlign='right';fecha.textContent='Fecha: '+new Date().toLocaleDateString('es-ES');r.append(logo,centro,fecha);cab.append(r);td.append(cab);tr.append(td);head.append(tr);tabla.append(head);const body=el('tbody'),row=el('tr'),cell=el('td');cell.style.border='0';const aviso=el('div');aviso.className='aviso';aviso.textContent='ADVERTENCIA — COPIA NO CONTROLADA. Este documento se genera a demanda del usuario y no existe como documento independiente dentro del Sistema de Gestión. La información vigente y controlada es exclusivamente la contenida en la App Rita©. La vigencia de la información deberá contrastarse siempre con la aplicación.';cell.append(aviso);elegidos.forEach((o,i)=>{cell.append(el('h2',(i+1)+'. '+o.titulo));if(o.doc){contenido(cell,o.doc,String(i+1));anexar(cell,o.doc,o.anexos);}else cell.append(organizacion(c,false).querySelector('table'));});row.append(cell);body.append(row);tabla.append(body);d.body.append(tabla);Promise.all([d.fonts.ready,...Array.from(d.images,img=>img.decode().catch(()=>{}))]).then(()=>w.print());});lista.append(generar);p.append(abrir,lista);return;}p.replaceChildren(organizacion(c,false));let f=1;for(let i=0;i<familias.length;i++){const items=datos.elementos.filter(x=>x.family===String(i+1).padStart(2,'0'));if(!items.length)continue;const d=el('details');d.open=true;d.append(el('summary',(++f)+'. '+familias[i]));items.forEach((item,j)=>{const a=el('article'),num=f+'.'+(j+1);a.append(el('h3',num+' '+(item.titulo||'')));if(generador){const l=el('label',' Incluir en el documento');const check=el('input');check.type='checkbox';check.checked=true;l.prepend(check);a.append(l);}contenido(a,item,num);anexar(a,item);d.append(a);});p.append(d);}if(generador&&f)p.prepend(el('p','Vista previa de selección. La generación de PDF se incorporará posteriormente.'));if(f===1)p.append(el('p','La consultora todavía no ha incorporado otros elementos.'));}catch(e){p.textContent=e.ausente?'La consultora todavía no ha incorporado elementos.':'No se ha podido cargar la información: '+e.message;}}
+function organizacion(c,generador){const d=el('details');d.open=true;d.append(el('summary','Información de la Organización'));if(generador){const l=el('label',' Incluir en el documento');const check=el('input');check.type='checkbox';check.checked=true;l.prepend(check);d.append(l);}const t=el('table');t.className='tablaOrganizacion';for(const [k,n,extra] of [['nombre','Razón social'],['nombre_comercial','Nombre comercial'],['nif','NIF'],['direccion','Domicilio social'],['telefono','Teléfono'],['correo','Correo electrónico'],['web','Página web',true],['actividad','Actividad principal',true],['cnae','CNAE',true],['empleados','Número de empleados',true],['centros','Número de centros de trabajo',true],['representante','Representante legal',true],['responsable_sg','Responsable del Sistema de Gestión',true]]){const tr=el('tr'),th=el('th',n),td=el('td',String((extra?c.informacionOrganizacion?.[k]:c[k])??'—'));th.scope='row';tr.append(th,td);t.append(tr);}d.append(t);return d;}
+export async function mostrarDocumentacion(visor,c,co,generador=false,soloPlan=false,permitirPlanes=true){document.getElementById('documentacionCliente')?.remove();const p=el('section');p.id='documentacionCliente';visor.append(p);p.textContent='Cargando información documentada…';try{const ruta='07_DOCUMENTACION_'+claveConsultora(co.id)+'_'+claveConsultora(String(c.codigo))+'.json';let datos;try{({datos}=await leer(ruta));}catch(e){if(!e.ausente)throw e;datos={elementos:[]};}if(!Array.isArray(datos.elementos))throw Error('Maestro de documentación inválido');const centros=permitirPlanes&&Array.isArray(datos.instalaciones)?datos.instalaciones:[];
+const estadoPlan=centro=>comprobarPlan(centro,co.id);
+async function emitir(centro,elegidos){
+ const w=window.open('','_blank');if(!w){alert('Permite ventanas emergentes para generar el PDF.');return;}
+ w.document.body.textContent='Preparando el documento…';
+ const parcial=!!centro&&(elegidos.length!==centro.plan.elementos.length||!!(await estadoPlan(centro)));
+ if(w.closed)return;
+ w.document.body.replaceChildren();
+ return imprimir(w,c,elegidos,organizacion,centro,parcial);
+}
+if(soloPlan){p.replaceChildren();visorPlan(p,centros,ordenPlan,estadoPlan,emitir);return;}
+if(generador){
+ p.replaceChildren();
+ const lista=el('div'),menu=el('div'),resultado=el('div');
+ lista.className='selectorNC';resultado.setAttribute('role','status');
+ p.append(menu,lista,resultado);
+ function opciones(docs,centro=null){
+   lista.replaceChildren();resultado.textContent='';
+   const items=docs.map((doc,i)=>({doc,titulo:tituloPublico(doc)||'Contenido sin encabezado '+(i+1),anexos:[]}));
+   if(!centro)items.unshift({titulo:'Información de la Organización',doc:null});
+   if(!items.length){resultado.textContent='Esta instalación todavía no tiene contenido asignado.';return;}
+   for(const o of items){
+     const l=el('label'),check=el('input');check.type='checkbox';check.checked=false;
+     l.append(check,document.createTextNode(o.titulo));lista.append(l);o.check=check;
+     if(!centro){
+       elegir(lista,o);
+       for(const a of o.anexos){
+         const lab=a.check.parentElement;
+         if(lab)lab.replaceChildren(a.check,'Evaluación de riesgos · '+a.e.sistema);
+       }
+     }
+   }
+   if(centro)lista.append(boton('Seleccionar todos',()=>items.forEach(o=>o.check.checked=true)),boton('Desmarcar',()=>items.forEach(o=>o.check.checked=false)));
+   lista.append(boton('GENERAR PDF',()=>{
+     let elegidos;
+     try{elegidos=seleccion(items);}catch(e){resultado.textContent=e.message;return;}
+     if(!elegidos.length){resultado.textContent='Selecciona al menos un contenido.';return;}
+     resultado.textContent='';
+     return emitir(centro,elegidos);
+   }));
+ }
+ const selector=el('div');
+ menu.append(boton('GENERAR DOCUMENTO',()=>{
+   selector.replaceChildren();opciones(familias.flatMap((_,i)=>datos.elementos.filter(x=>x.family===String(i+1).padStart(2,'0'))));
+ }));
+ if(centros.length)menu.append(boton('PLAN DE AUTOPROTECCIÓN',()=>{
+   lista.replaceChildren();resultado.textContent='';
+   const s=el('select');s.style.cssText='width:100%;margin:8px 0;padding:8px;font:inherit;color:#002060;border:1px solid #008b95';
+   s.setAttribute('aria-label','Instalación');s.add(new Option('Selecciona una instalación',''));
+   for(const x of centros)s.add(new Option([x.codigo,x.nombre,x.direccion].filter(Boolean).join(' · '),x.id));
+   s.onchange=()=>{
+     lista.replaceChildren();resultado.textContent='';
+     const centro=centros.find(x=>x.id===s.value);if(!centro||!s.value)return;
+     opciones(ordenPlan(centro),centro);
+   };
+   selector.replaceChildren(s);
+ }));
+ menu.append(selector);return;
+}
+p.replaceChildren();
+if(centros.length)visorPlan(p,centros,ordenPlan,estadoPlan,emitir);
+p.append(organizacion(c,false));
+let f=1;const secuencia={prefijo:'',n:0};
+for(let i=0;i<familias.length;i++){
+ const items=datos.elementos.filter(x=>x.family===String(i+1).padStart(2,'0'));
+ if(!items.length)continue;
+ const d=el('details');d.open=i!==8;
+ f++;d.append(el('summary',familias[i]+(i===8?' · Documentación sin instalación asignada':'')));
+ const a=el('article'),lectura=lector(a,secuencia);
+ for(const item of items)lectura.mostrar(item);
+ d.append(a);p.append(d);
+}
+if(f===1&&!centros.length)p.append(el('p','La consultora todavía no ha incorporado otros elementos.'));
+}catch(e){p.textContent=e.ausente?'La consultora todavía no ha incorporado elementos.':'No se ha podido cargar la información: '+e.message;}}
