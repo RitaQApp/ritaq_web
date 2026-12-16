@@ -1,4 +1,4 @@
-import { montar } from './editor/inicio.js?v=49';
+import { montar } from './editor/inicio.js?v=50';
 import d1 from './generalidades.js?v=20261207-1919';
 import d2 from './contexto.js?v=20261207-1919';
 import d3 from './partes_interesadas.js?v=20261207-1919';

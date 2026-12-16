@@ -5,15 +5,44 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  const css=el('link',document.head);css.rel='stylesheet';css.href=new URL('./editor.css?v=49',import.meta.url);
  root.querySelectorAll('.contenidoDoc').forEach((host,i)=>{
  const family=host.dataset.familia||String(i+1).padStart(2,'0');host.classList.add('rd-editor');
- let doc=nuevo(family),tab=0,busy=false,dirty=false,mode=family==='09'?'new':'editor',original=null,message='';
+ let doc=nuevo(family),tab=0,busy=false,dirty=false,mode=family==='09'?'home':'editor',original=null,message='';
  const discard=()=>!dirty||confirm('¿Descartar cambios sin grabar?');
  function open(item,source){doc=item;original=source;dirty=false;tab=0;mode='editor';message='';paint();}
  async function task(fn){if(busy)return;busy=true;host.inert=true;try{await fn();}catch(e){message=e.message;const status=host.querySelector('[role=status]');if(status)status.textContent=message;}finally{busy=false;host.inert=false;}}
  function navigate(next){if(busy||!discard())return;dirty=false;mode=next;message='';paint();}
  function paint(){host.replaceChildren();const bar=el('div',host);bar.className='rd-bar';
- btn(bar,'NUEVO ELEMENTO',()=>navigate('new'));
+ btn(bar,'NUEVO ELEMENTO',()=>{
+   if(family!=='09')return navigate('new');
+   if(busy||!discard())return;
+   open(nuevo(family),null);
+   host.querySelector('.rd-panel input')?.focus();
+ });
  btn(bar,'BORRADORES EN CURSO',()=>navigate('drafts'));btn(bar,'ELEMENTOS DEFINITIVOS',()=>navigate('finals'));
  const status=el('p',host,message);status.setAttribute('role','status');
+ if(family==='09' && mode!=='home')btn(bar,'VOLVER AL GRUPO',()=>navigate('home'));
+ if(family==='09' && (mode==='home'||mode==='editor')){
+   btn(host,'CREAR A PARTIR DE UN ELEMENTO EXISTENTE',()=>navigate('copy'));
+   if(mode==='home'){
+     const list=el('div',host);
+     list.className='pau-list';
+     el('h3',list,'Elementos comunes de autoprotección');
+     status.textContent='Consultando elementos…';
+     listar(family).then(items=>{
+       if(mode!=='home')return;
+       status.textContent='';
+       if(!items.length)el('p',list,'Todavía no hay elementos definitivos en este grupo.');
+       for(const entry of items.sort((a,b)=>(a.titulo||'').localeCompare(b.titulo||'','es'))){
+         btn(list,entry.titulo||'Sin título',()=>task(async()=>{
+           const item=await leer(entry.path_lower);
+           if(item.family!==family)throw Error('El elemento pertenece a otro grupo.');
+           open(item,item.id);
+         }));
+       }
+     }).catch(e=>{status.textContent='No se pudo cargar el grupo. '+e.message;});
+     return;
+   }
+   el('h3',host,original?'Editar elemento de autoprotección':'Nuevo elemento de autoprotección');
+ }
  if(mode==='new'){btn(host,'CREAR DESDE CERO',()=>open(nuevo(family),null));btn(host,'CREAR A PARTIR DE UN ELEMENTO EXISTENTE',()=>navigate('copy'));return;}
  if(mode==='show'){btn(host,'VOLVER A ELEMENTOS DEFINITIVOS',()=>navigate('finals'));vista(el('div',host),doc);return;}
  if(mode!=='editor'){
