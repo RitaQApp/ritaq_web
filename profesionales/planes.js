@@ -1,0 +1,187 @@
+import {el,boton} from './datos.js?v=16';
+import {listar,leer} from '../sistemas/documentacion/editor/almacenamiento.js?v=49';
+import {nuevo} from '../sistemas/documentacion/editor/datos.js?v=20261207-1919';
+import {maestro,disponibles} from '../herramientas/datos.js';
+import {selector,tabla} from '../herramientas/interfaz.js';
+import {introduccion,resultados,validar,regla} from '../herramientas/motor.js';
+
+const sistema='Autoprotección',her='HER-001',uid=()=>crypto.randomUUID();
+const titulo=x=>[x.codigo,x.titulo].filter(Boolean).join(' — ');
+const nombre=x=>[x.codigo,x.nombre,x.direccion].filter(Boolean).join(' · ');
+const orden=(a,b)=>titulo(a).localeCompare(titulo(b),'es',{numeric:true});
+const evaluacion=x=>resultados(x).find(e=>e.sistema===sistema);
+const vinculada=x=>x.herramientas?.includes(her)||!!evaluacion(x);
+const estilo=`
+#modulo .pau58{color:#002060;text-align:left;overflow-wrap:anywhere;margin:8px 0}
+#modulo .pau58 summary{padding:14px;background:#008b954d;border:1px solid #008b95;border-radius:6px;cursor:pointer}
+#modulo .pau58 .linea{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid #008b9536;padding:6px 0}
+#modulo .pau58 .crece{flex:1 1 270px;min-width:0}
+#modulo .pau58 button{font:inherit;margin:0;padding:6px 10px;min-height:34px;background:white;border:1px solid #008b95;color:#00656c}
+#modulo .pau58 button:hover,#modulo .pau58 .principal{background:#008b954d}
+#modulo .pau58 .quitar{color:#a41425;border-color:#a41425}
+#modulo .pau58 :is(select,input,textarea){font:inherit;padding:6px;min-width:0}
+#modulo .pau58 input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;accent-color:#008b95}
+#modulo .pau58 label{margin:4px 0;cursor:pointer}
+#modulo .pau58 small{display:block;color:#365575;margin:3px 0}
+#modulo .pau58 table{width:100%;border-collapse:collapse;font:inherit}
+#modulo .pau58 :is(th,td){padding:3px;text-align:left;border-bottom:1px solid #bddada}
+#modulo .pau58 textarea{width:100%;min-width:115px;min-height:54px}
+#modulo .pau58 td select{min-width:52px}
+#modulo .pau58 h4{margin:10px 0}
+`;
+function linea(...n){const l=el('div');l.className='linea';l.append(...n);return l;}
+function crece(n){n.className='crece';return n;}
+function marca(p,texto){
+ const l=el('label'),check=el('input');check.type='checkbox';check.checked=false;
+ l.className='linea';l.append(check,crece(el('span',texto)));p.append(l);return check;
+}
+function accion(t,fn,clase='principal'){const b=boton(t,fn);b.className=clase;return b;}
+export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver,abierto}){
+ const centros=datos.instalaciones??[];
+ const d=el('details'),panel=el('div');d.open=abierto;d.className='pau58';
+ d.append(el('summary',sistema+' · Planes por instalación'),el('style',estilo),panel);
+ if(!Array.isArray(centros)||centros.some(c=>!c.id||!Array.isArray(c.plan?.elementos))){
+   panel.append(el('p','Revisa el formato de instalaciones en Dropbox.'));return d;
+ }
+ const centro=centros.find(x=>x.id===seleccion.id);
+ const docs=centro?.plan.elementos||[];
+ const guardado=(texto,fn)=>accion(texto,()=>task(fn));
+ async function actualizar(c){
+   const instalaciones=centros.some(x=>x.id===c.id)?centros.map(x=>x.id===c.id?c:x):[...centros,c];
+   await persistir({...datos,instalaciones});
+   seleccion.id=c.id;volver();
+ }
+ const guardar=elementos=>actualizar({...centro,plan:{...centro.plan,elementos}});
+ const reemplazar=x=>guardar(docs.map(y=>y.id===x.id?x:y));
+ function ficha(c){
+   const x=c?structuredClone(c):{id:uid(),plan:{id:uid(),elementos:[]}};
+   panel.replaceChildren(el('h4',c?'Editar instalación':'Nueva instalación'));
+   for(const [k,l] of [['codigo','Código'],['nombre','Nombre de la instalación'],['direccion','Dirección']]){
+     const lab=el('label',l),campo=el('input');campo.value=x[k]||'';
+     campo.oninput=()=>x[k]=campo.value.trim();lab.append(campo);panel.append(lab);
+   }
+   panel.append(linea(guardado('Guardar instalación',async()=>{
+     if(!x.nombre||!x.codigo)throw Error('Indica el código y el nombre de la instalación.');
+     if(centros.some(y=>y.id!==x.id&&y.codigo.toUpperCase()===x.codigo.toUpperCase()))throw Error('Ese código ya existe para este cliente.');
+     await actualizar(x);
+   }),boton('Cancelar',volver)));
+ }
+ const sel=selector('Selecciona una instalación',centros.map(x=>[x.id,nombre(x)]),seleccion.id,v=>{seleccion.id=v;volver();});
+ const barra=linea(crece(sel),boton('+ Nueva instalación',()=>ficha()));
+ panel.append(barra);
+ if(!centro){panel.append(el('p',centros.length?'Elige la instalación cuyo plan quieres preparar.':'Da de alta la primera instalación para preparar su plan.'));return d;}
+ barra.append(boton('Editar instalación',()=>ficha(centro)));
+ const antiguos=datos.elementos.filter(x=>x.family==='09');
+ const menu=linea(crece(el('strong','Plan de Autoprotección · '+docs.length+' elementos')),
+   accion('Asignar elementos',()=>task(catalogo)),boton('Crear elemento propio',()=>editar(nuevo('09'),false)));
+ if(antiguos.length)menu.append(boton('Copiar del cliente',()=>escoger(antiguos,true,[])));
+ panel.append(menu);
+ function editar(doc,existe){
+   editor(structuredClone(doc),existe,{nombre:nombre(centro),grabar:x=>existe?reemplazar(x):guardar([...docs,x])});
+ }
+ function pantalla(t){
+   panel.replaceChildren(el('h4',nombre(centro)),linea(crece(el('strong',t)),boton('Volver al plan',volver)));
+ }
+ async function catalogo(){
+   const items=(await listar('09')).filter(x=>permitido(x,id));
+   let vs=[];
+   try{vs=(await maestro()).datos.vinculos.filter(v=>v.sistema===sistema);}
+   catch(e){throw Error('No se pudo leer el catálogo HER-001. '+e.message);}
+   if(autHer){autHer.clear();vs.forEach(v=>autHer.add(v.elemento));}
+   escoger(items,false,vs);
+ }
+ function escoger(items,antes,vs){
+   pantalla(antes?'Copiar elementos anteriores del cliente':'Elementos definitivos de la Gatera');
+   if(antes)panel.append(el('small','Se copiarán los textos y la evaluación de Autoprotección. Revisa su aplicación a esta instalación.'));
+   const lista=el('div'),opciones=[];
+   for(const x of [...items].sort(orden)){
+     const usado=docs.some(y=>antes?y.copiaDe===x.id||x.origen?.id&&y.origen?.id===x.origen.id:y.origen?.id===x.id);
+     const tiene=vs.some(v=>v.elemento===x.id);
+     const check=marca(lista,titulo(x)+(tiene?' · HER-001 disponible':'')+(usado?' · Ya asignado':''));
+     check.disabled=!!usado;
+     if(!usado)opciones.push({x,check});
+   }
+   if(!items.length)panel.append(el('p','No hay elementos disponibles.'));
+   if(opciones.length)panel.append(linea(boton('Seleccionar todos',()=>opciones.forEach(o=>o.check.checked=true)),
+     boton('Desmarcar',()=>opciones.forEach(o=>o.check.checked=false)),guardado('Asignar al plan',async()=>{
+       const lote=[];
+       for(const {x,check} of opciones){
+         if(!check.checked)continue;
+         const src=antes?x:await leer(x.path_lower);
+         if(src.id!==x.id||src.family!=='09'||(!antes&&!permitido(src,id)))throw Error('Ha cambiado el catálogo. Vuelve a abrirlo.');
+         const copia={...structuredClone(src),id:uid()};
+         delete copia.clasificacion;delete copia.herramientas;delete copia.evaluaciones;
+         if(antes){
+           copia.copiaDe=x.id;
+           const ev=evaluacion(src);
+           if(ev){copia.evaluaciones=[structuredClone(ev)];copia.herramientas=[her];}
+         }else copia.origen={id:src.id,codigo:src.codigo,revision:src.revision};
+         if(copia.origen?.id&&lote.some(o=>o.origen?.id===copia.origen.id))throw Error('Elige una sola copia de cada elemento.');
+         lote.push(copia);
+       }
+       if(!lote.length)throw Error('Selecciona al menos un elemento.');
+       await guardar([...docs,...lote]);
+     })));
+   panel.append(lista);
+ }
+ async function vinculo(x){
+   if(!introduccion(x))throw Error('Añade primero una introducción al elemento.');
+   const v=(await disponibles(x,id)).find(v=>v.sistema===sistema);
+   if(!v)throw Error('La Gatera no tiene una herramienta vinculada a este elemento para Autoprotección.');
+   return v;
+ }
+ async function herramientas(x){
+   const v=await vinculo(x);
+   pantalla('Herramientas · '+titulo(x));
+   panel.append(linea(crece(el('span','HER-001 · Evaluación de riesgos · '+v.filas.length+' riesgos genéricos')),
+     guardado('Asignar HER-001',async()=>{
+       await vinculo(x);
+       await reemplazar({...x,herramientas:[...new Set([...(x.herramientas||[]),her])]});
+     })));
+ }
+ async function evaluar(x){
+   const v=await vinculo(x),filas=structuredClone(evaluacion(x)?.filas||[]);
+   pantalla('HER-001 · '+titulo(x));
+   const lista=el('details'),contenido=el('div');
+   lista.open=!filas.length;
+   lista.append(el('summary','Seleccionar riesgos genéricos · '+v.filas.length));
+   panel.append(el('small',regla),el('p','Revisa Ig e Ip para esta instalación antes de guardar.'),lista,contenido);
+   function pintar(){
+     lista.replaceChildren(lista.children[0]);contenido.replaceChildren();
+     const opciones=[],disponiblesLista=[];
+     for(const f of v.filas){
+       const check=marca(lista,[f.nombre,f.descripcion,f.ig&&f.ip?'Ig '+f.ig+' × Ip '+f.ip:''].filter(Boolean).join(' — '));
+       check.disabled=!!f.id&&filas.some(y=>y.origen===f.id);
+       disponiblesLista.push({f,check});if(!check.disabled)opciones.push({f,check});
+     }
+     lista.append(linea(boton('Seleccionar todos',()=>opciones.forEach(o=>o.check.checked=true)),accion('Añadir seleccionados',()=>{
+       for(const {f,check} of disponiblesLista)if(!check.disabled&&check.checked)filas.push({...structuredClone(f),origen:f.id,id:uid()});
+       lista.open=false;pintar();
+     })));
+     tabla(contenido,filas,()=>{for(const {f,check} of disponiblesLista)check.disabled=!!f.id&&filas.some(y=>y.origen===f.id);});
+   }
+   pintar();
+   panel.append(linea(guardado('Guardar evaluación',async()=>{
+     validar(filas);await vinculo(x);
+     const evaluaciones=(x.evaluaciones||[]).filter(e=>e.herramienta!==her||e.sistema!==sistema);
+     evaluaciones.push({herramienta:her,elemento:v.elemento,sistema,filas,fecha:new Date().toISOString()});
+     await reemplazar({...x,evaluaciones});
+   })));
+ }
+ for(const x of [...docs].sort(orden)){
+   const t=crece(el('div'));t.append(el('strong',titulo(x)));
+   const row=linea(t,boton('Mostrar',()=>preview(x,volver)),boton('Editar',()=>editar(x,true)));
+   if(vinculada(x)){
+     const n=evaluacion(x)?.filas.length;
+     t.append(el('small',her+' · '+(n?n+' riesgos evaluados':'Pendiente de evaluar')));
+     row.append(accion('HER-001 · Evaluar',()=>task(()=>evaluar(x))),accion('Desvincular',()=>{
+       if(confirm('¿Retirar HER-001 y su evaluación solo de '+nombre(centro)+'?'))return task(()=>reemplazar({...x,herramientas:(x.herramientas||[]).filter(h=>h!==her),evaluaciones:(x.evaluaciones||[]).filter(e=>e.herramienta!==her||e.sistema!==sistema)}));
+     },'quitar'));
+   }else if(x.origen?.id&&(!autHer||autHer.has(x.origen.id)))row.append(boton('Asignar herramienta',()=>task(()=>herramientas(x))));
+   row.append(accion('Retirar',()=>{
+     if(confirm('¿Retirar '+titulo(x)+' y sus evaluaciones solo de '+nombre(centro)+'?'))return task(()=>guardar(docs.filter(y=>y.id!==x.id)));
+   },'quitar'));
+   panel.append(row);
+ }
+ return d;
+}
