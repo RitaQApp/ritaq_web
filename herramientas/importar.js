@@ -2,7 +2,7 @@ import {el,boton} from '../profesionales/datos.js?v=16';
 import {leerExcel} from './excel.js';
 import {presentar} from './motor.js';
 const clave=f=>JSON.stringify([f.nombre,f.descripcion,f.ig,f.ip,f.medidas]).toLocaleLowerCase('es');
-export function importador(p,filas,incorporar){
+export function importador(p,filas,incorporar,bloquear){
   const input=el('input'),aviso=el('small');
   input.type='file';input.accept='.xlsx';input.hidden=true;
   input.setAttribute('data-navegacion','');
@@ -15,14 +15,13 @@ export function importador(p,filas,incorporar){
   async function revisar(file){
     if(abrir.disabled)return;
     input.value='';abrir.disabled=true;aviso.textContent='Leyendo Excel…';
-    const dialog=p.closest('dialog');
-    dialog.inert=true;
+    bloquear(true);
     try{
       const lote=await leerExcel(file);
-      if(!p.isConnected||!dialog.open)return;
+      if(!p.isConnected){bloquear(false);return;}
       aviso.textContent='';
-      const d=el('dialog');d.className='her001';document.body.append(d);
-      d.onclose=()=>d.remove();
+      const d=el('div');d.className='rq-previa';p.append(d);
+      function cerrar(){d.remove();bloquear(false);abrir.disabled=false;}
       const vistos=new Set(filas.map(clave)),box=el('div'),t=el('table');
       box.style.cssText='max-height:52vh;overflow:auto;overflow-wrap:anywhere';
       const cab=t.createTHead().insertRow();
@@ -42,14 +41,13 @@ export function importador(p,filas,incorporar){
       const aceptar=boton('Añadir '+n+(n===1?' riesgo':' riesgos'),()=>{
         aceptar.disabled=true;
         incorporar(lote.map(({num,...f})=>({...f,id:crypto.randomUUID()})));
-        d.close();aviso.textContent='Filas añadidas al formulario. Pulsa '+'Guardar herramienta'+' para grabarlas en Dropbox.';
+        cerrar();aviso.textContent='Filas añadidas al formulario. Pulsa '+'Guardar herramienta'+' para grabarlas en Dropbox.';
       });
       d.append(el('h2','Importar riesgos genéricos'),
         el('p','Se conservarán los riesgos existentes. Cada fila añadirá un riesgo.'),
         box);
       if(duplicados)d.append(el('p','Filas repetidas que también se añadirán si confirmas — '+duplicados));
-      d.append(boton('Cancelar',()=>d.close()),aceptar);d.showModal();
-    }catch(e){aviso.textContent=e.message||'No se pudo leer el Excel.';}
-    finally{dialog.inert=false;abrir.disabled=false;}
+      d.append(boton('Cancelar',()=>cerrar()),aceptar);d.scrollIntoView({block:'nearest'});
+    }catch(e){bloquear(false);abrir.disabled=false;aviso.textContent=e.message||'No se pudo leer el Excel.';}
   };
 }

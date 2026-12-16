@@ -1,16 +1,17 @@
-import {configurar} from '../../../herramientas/gatera.js';
+import {desplegable} from '../../../herramientas/gatera.js?v=53';
 import {proteger} from '../../../herramientas/datos.js';
 import {clasificar} from './clasificacion.js?v=20261208-08';
 import {el,btn,field} from './dom.js?v=20261207-1919';import {nuevo} from './datos.js?v=20261207-1919';import {estructura} from './estructura.js?v=20261207-1919';import {vista} from './vista_previa.js?v=35';import {listar,leer,grabar,catalogos,borrarDefinitivo,grabarBorrador,listarBorradores,borrarBorrador} from './almacenamiento.js?v=49';
 export function montar(root=document.getElementById('menuDocumentacion')){
  if(!root)return;
  const css=el('link',document.head);css.rel='stylesheet';css.href=new URL('./editor.css?v=49',import.meta.url);
- if(root.id==='menuDocumentacion'&&!root.querySelector('.her-catalogo')){
-   const acceso=el('div');acceso.className='her-catalogo rd-editor';
-   const aviso=el('span');aviso.setAttribute('role','status');
-   btn(acceso,'HERRAMIENTAS · HER-001',()=>configurar(null,m=>aviso.textContent=m));
-   acceso.append(aviso);root.querySelector('h2')?.after(acceso);
+ if(!document.getElementById('rq-her-css')){
+   const link=el('link',document.head);link.id='rq-her-css';link.rel='stylesheet';
+   link.href=new URL('../../../herramientas/gatera.css?v=53',import.meta.url);
  }
+ const her=desplegable();
+ const volver=root.querySelector('#volverPAU')||root.querySelector('#volverDocumentacion');
+ if(volver)root.insertBefore(her.local,volver);else root.append(her.local);
  root.querySelectorAll('.contenidoDoc').forEach((host,i)=>{
  const family=host.dataset.familia||String(i+1).padStart(2,'0');host.classList.add('rd-editor');
  let doc=nuevo(family),tab=0,busy=false,dirty=false,mode=family==='09'?'home':'editor',original=null,message='';
@@ -27,9 +28,7 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  });
  btn(bar,'BORRADORES EN CURSO',()=>navigate('drafts'));btn(bar,'ELEMENTOS DEFINITIVOS',()=>navigate('finals'));
  const status=el('p',host,message);
- if(family==='09'){
-   btn(bar,'HERRAMIENTAS · HER-001',()=>configurar(null,m=>status.textContent=m));
- }status.setAttribute('role','status');
+ status.setAttribute('role','status');
  if(family==='09' && mode!=='home')btn(bar,'VOLVER AL GRUPO',()=>navigate('home'));
  if(family==='09' && (mode==='home'||mode==='editor')){
    btn(host,'CREAR A PARTIR DE UN ELEMENTO EXISTENTE',()=>navigate('copy'));
@@ -67,7 +66,7 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  btn(actions,current==='finals'?'EDITAR':'CONTINUAR',()=>task(async()=>{const d=current==='finals'?await leer(f.path_lower):item;open(d,current==='finals'?d.id:(d.originalDefinitivo||null));}));
  const del=btn(actions,'BORRAR',()=>{if(!confirm('¿Eliminar '+(item.titulo||'este elemento')+'?'))return;task(async()=>{if(current==='finals')await proteger(item.id);await (current==='finals'?borrarDefinitivo(f):borrarBorrador(item));row.remove();});});del.style.color='#b00020';}
  });return;}
- const tabs=el('div',host);tabs.className='rd-tabs';['DATOS GENERALES','CAPÍTULOS Y APARTADOS','VISTA PREVIA'].forEach((t,j)=>{const b=btn(tabs,t,()=>{tab=j;paint();});b.classList.toggle('active',tab===j);});const panel=el('div',host);panel.className='rd-panel';if(tab===0){for(const [k,l] of [['codigo','Código'],['titulo','Título del elemento'],['revision','Revisión'],['fecha','Fecha'],['responsable','Responsable'],['observaciones','Observaciones internas']])field(panel,l,doc,k,k==='observaciones');if(original)btn(panel,'HERRAMIENTAS VINCULADAS · HER-001',()=>configurar(doc,m=>status.textContent=m));
+ const tabs=el('div',host);tabs.className='rd-tabs';['DATOS GENERALES','CAPÍTULOS Y APARTADOS','VISTA PREVIA'].forEach((t,j)=>{const b=btn(tabs,t,()=>{tab=j;paint();});b.classList.toggle('active',tab===j);});const panel=el('div',host);panel.className='rd-panel';if(tab===0){for(const [k,l] of [['codigo','Código'],['titulo','Título del elemento'],['revision','Revisión'],['fecha','Fecha'],['responsable','Responsable'],['observaciones','Observaciones internas']])field(panel,l,doc,k,k==='observaciones');if(original)btn(panel,'HERRAMIENTAS VINCULADAS · HER-001',()=>{her.local.scrollIntoView({block:'nearest'});her.abrir(doc);});
  }else if(tab===1)estructura(panel,doc,()=>{dirty=true;paint();});else vista(panel,doc);panel.oninput=()=>dirty=true;
  btn(host,'GRABAR BORRADOR',()=>task(async()=>{await grabarBorrador({...doc,originalDefinitivo:original});dirty=false;status.textContent='Borrador grabado en Dropbox.';}));
  function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}mode='finals';});}
