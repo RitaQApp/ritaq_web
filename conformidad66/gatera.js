@@ -1,8 +1,8 @@
 import {panelPDF} from './pdf.js?v=68';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
-import {pedir} from './acceso.js?v=68';
+import {pedir,abrirConClic} from './acceso.js?v=70';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=68';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=70';
 import {lector} from '../usuarios/lectura.js?v=66';
 
 const host=document.getElementById('revisiones64');
@@ -41,8 +41,8 @@ if(host&&tecnico()){
      const datos=await pedir(true,ident?.nombre||'',!!ident?.publica);
      mensaje.textContent='Cargando AutoFirma…';
      await prepararAutoFirma();
-     mensaje.textContent='Esperando a AutoFirma. Comprueba si el navegador solicita abrirla.';
-     await vincular(datos.nombre,datos.secreto,datos.prev);
+     await vincular(datos.nombre,datos.secreto,datos.prev,{ident,abrir:abrirConClic,progreso:t=>mensaje.textContent=t});
+     mensaje.textContent='Certificado guardado. Actualizando la Gatera…';
      await configurar();actualizar=true;
     }catch(e){mensaje.textContent=e.message||'No se pudo completar el alta.';}
     finally{alta=false;botonAlta.disabled=false;}
@@ -127,7 +127,7 @@ if(host&&tecnico()){
    trabajando=true;abrir.textContent=tituloBandeja+' · Comprobando…';lista.inert=true;
    estado.textContent='Consultando revisiones…';
    const avisos=[],fallos=[];
-   const lento=setTimeout(()=>{estado.textContent='Dropbox tarda en responder. No vuelvas a firmar. Si continúa así, recarga la Gatera para comprobar el registro.';},25000);
+   const lento=setTimeout(()=>{estado.textContent='La consulta de revisiones de Autoprotección sigue en curso. Puedes gestionar el certificado por separado.';},25000);
    try{
      const g=await catalogo();
      const fechas=[...g.comunes.values()].sort();

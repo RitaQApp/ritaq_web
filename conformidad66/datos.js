@@ -31,8 +31,15 @@ const alcance='Autorizo la clave pública adjunta exclusivamente para aprobar da
 const continuidad=a=>bytes({accion:'Renovación RitaQ ALS',reto:a.reto,certificado:a.certificado});
 async function personal(d){
  const b=bytes(d);
- const firma=await new Promise((ok,fail)=>window.AutoScript.sign(base64(b),'SHA256withRSA','CAdES','mode=explicit',
-   s=>ok(s.replace(/-/g,'+').replace(/_/g,'/')),()=>fail(Error('Firma cancelada o AutoFirma no disponible.'))));
+ const firma=await new Promise((ok,fail)=>{
+   const timer=setTimeout(()=>fail(Error('AutoFirma no respondió. Comprueba si hay una ventana detrás del navegador y vuelve a intentarlo.')),120000);
+   const salir=e=>{clearTimeout(timer);fail(e);};
+   try{
+    window.AutoScript.sign(base64(b),'SHA256withRSA','CAdES','mode=explicit',
+      s=>{clearTimeout(timer);try{ok(s.replace(/-/g,'+').replace(/_/g,'/'));}catch(e){fail(e);}},
+      (tipo,msg)=>salir(Error('AutoFirma no completó la firma. '+String(msg||tipo||'Operación cancelada.').slice(0,200))));
+   }catch(e){salir(e);}
+ });
  return {firma,certificado:await verificar(bin(atob(firma)),b,true)};
 }
 export async function identidad(){
@@ -54,29 +61,41 @@ export async function identidad(){
  }
  return {...previo,historial,rev,lista};
 }
-export async function vincular(nombre,secreto,prev){
+export async function vincular(nombre,secreto,prev,op={}){
  if(!tecnico()||!nombre?.trim()||nombre.trim().length>95||!window.isSecureContext)throw Error('Acceso reservado a ALS por HTTPS.');
- const anterior=await identidad(),id=crypto.randomUUID();
+ const anterior=Object.hasOwn(op,'ident')?op.ident:await identidad(),id=crypto.randomUUID();
+ const progreso=op.progreso||(()=>{});
+ progreso('Preparando la clave de RitaQ…');
  if(anterior?.publica&&!prev)throw Error('Introduce tu frase anterior.');
  const par=secreto?await generar(id,secreto):null;
  const solicitud={accion:reto,nombre:anterior?.nombre||nombre.trim(),fecha:new Date().toISOString(),id,anterior:anterior?.certificado||null};
  if(par)Object.assign(solicitud,{publica:par.publica,alcance});
- const nuevo={reto:solicitud,...await personal(solicitud)};
+ const iniciar=()=>{
+   if(!tecnico())throw Error('Sesión finalizada.');
+   progreso('Solicitud enviada a AutoFirma. Comprueba si el navegador pide permiso para abrirla.');
+   return personal(solicitud);
+ };
+ progreso('Listo para abrir AutoFirma.');
+ const nuevo={reto:solicitud,...await (op.abrir?op.abrir(iniciar):iniciar())};
+ progreso('AutoFirma ha respondido. Comprobando el certificado…');
  const info={};
  await verificar(bin(atob(nuevo.firma)),bytes(solicitud),true,info);
  if(anterior?.historial.has(nuevo.certificado))throw Error('Selecciona el certificado nuevo. Este ya está registrado.');
  if(anterior&&anterior.sujeto!==info.sujeto)throw Error('El titular no coincide con el anterior.');
  if(anterior?.publica){
+   progreso("Comprobando la clave anterior en Dropbox…");
    nuevo.prueba=await firmarLocal(anterior.id,prev,continuidad(nuevo));
    await validarLocal(anterior.publica,nuevo.prueba,continuidad(nuevo));
  }
  if(!tecnico()||!confirm('¿Activar el certificado de '+solicitud.nombre+' hasta el '+new Date(info.fin).toLocaleDateString('es-ES')+'? Comprueba la huella SHA-256.\n'+nuevo.certificado))throw Error('Operación cancelada.');
  if(par){
+  progreso("Guardando y verificando la clave cifrada en Dropbox…");
   await guardarCaja(id,par.caja);
   await validarLocal(par.publica,await firmarLocal(id,secreto,bytes(solicitud)),bytes(solicitud));
  }
  if(!tecnico())throw Error('Sesión finalizada.');
  const historial=(anterior?.lista||[]).map(({historial,...x})=>x);
+ progreso("Registrando el certificado en Dropbox…");
  await guardar(archivoALS,{...nuevo,historial},anterior?.rev);
 }
 async function firmar(d){
