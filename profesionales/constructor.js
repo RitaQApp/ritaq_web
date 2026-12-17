@@ -1,4 +1,4 @@
-import {documentacion} from './documentacion.js?v=58';
+import {documentacion} from './documentacion.js?v=66';
 import {organizacion} from './organizacion.js?v=39';
 import {el,boton} from './datos.js?v=16';
 const generales=['Información de la Organización','Información Documentada','Procesos y Operaciones','Análisis de Riesgos y Oportunidades','Herramientas de Calidad'];

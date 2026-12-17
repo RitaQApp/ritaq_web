@@ -1,0 +1,144 @@
+import {panelPDF} from './pdf.js';
+import {el,boton,maestro} from '../profesionales/datos.js?v=16';
+import {pedir} from './acceso.js';
+import {consultoras} from '../profesionales/identificacion.js?v=13';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js';
+import {lector} from '../usuarios/lectura.js?v=66';
+
+const host=document.getElementById('revisiones64');
+const titulo=d=>[d.codigo,d.titulo].filter(Boolean).join(' · ');
+if(!tecnico()){
+ const pau=document.getElementById('abrirPAU');
+ if(pau){pau.disabled=true;pau.title='Autoprotección está reservada al TSPRL';}
+}
+if(host&&tecnico()){
+ const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{lista.hidden=!lista.hidden;});
+ let trabajando=false,revisando=false;
+ const estadoVisible=()=>{host.hidden=!!document.querySelector('.tiles')?.hidden;};
+ const menu=document.querySelector('.tiles');
+ if(menu){new MutationObserver(estadoVisible).observe(menu,{attributes:true,attributeFilter:['hidden']});estadoVisible();}
+ const registro=el('div');host.append(registro);
+ async function configurar(){
+   const ident=await identidad();
+   registro.replaceChildren(el('strong','Certificado del técnico de prevención'));
+   if(ident){
+    const dias=Math.ceil((ident.fin-Date.now())/86400000);
+    const txt=el('p',ident.nombre+' · '+(dias<=0?'Caducado el ':'Válido hasta el ')+new Date(ident.fin).toLocaleDateString('es-ES')+' · '+ident.certificado.slice(0,16));
+    if(dias<=30)txt.style.color='#a00020';
+    registro.append(txt,el('small','Certificados registrados · '+ident.lista.length+' · Se conservan las conformidades anteriores.'));
+   }
+   const botonAlta=boton(ident?'Renovar certificado':'Incorporar certificado',async()=>{
+    if(trabajando||revisando)return;
+    trabajando=true;botonAlta.disabled=true;
+    try{
+     await prepararAutoFirma();
+     const datos=await pedir(true,ident?.nombre||'',!!ident?.publica);
+     estado.textContent='Esperando a AutoFirma…';
+     await vincular(datos.nombre,datos.secreto,datos.prev);
+     await configurar();estado.textContent='Certificado activado. Actualizando…';
+    }catch(e){estado.textContent=e.message;return;}
+    finally{trabajando=false;botonAlta.disabled=false;}
+    await buscar(true);
+   });
+   registro.append(botonAlta,el('p','Para el alta y la renovación utiliza AutoFirma en el equipo que tiene el certificado. Después podrás aprobar datos desde el navegador con tu frase de firma.'));
+   registro.append(panelPDF(ident));
+
+ }
+
+ lista.hidden=true;estado.setAttribute('role','status');
+ host.append(el('style',`
+ #revisiones64{color:#002060;text-align:left;overflow-wrap:anywhere}
+ #revisiones64 button{margin:4px;padding:8px 12px;width:auto;height:auto;color:#602682;border:1px solid #7030a0;background:#7030a023;font:inherit;cursor:pointer}
+ #revisiones64 button:disabled{opacity:.55;cursor:default}
+ #revisiones64 details{margin:8px 0;max-width:100%}
+ #revisiones64 select,#revisiones64 input:not([type=checkbox]){max-width:100%;margin:4px;padding:7px;box-sizing:border-box;font:inherit;color:#002060;background:white;border:1px solid #008b95;border-radius:4px}
+ #revisiones64 input[type=checkbox]{width:auto;margin:5px}
+ #revisiones64 article{padding:10px 0;border-top:1px solid #008b95}
+ #revisiones64 img{display:block;max-width:100%;margin:auto}
+ #revisiones64 table{margin:auto;max-width:100%;border-collapse:collapse}
+ #revisiones64 td{border:1px solid #abc;padding:4px}
+ #revisiones64 summary{padding:7px;background:#008b9526;cursor:pointer}
+ #revisiones64 [hidden]{display:none!important}
+ #revisiones64 p{margin:6px 0}
+ `),abrir,boton('Actualizar avisos',()=>buscar(true)),estado,lista);
+ function mostrar(p,items){
+   const lectura=lector(p);
+   let anterior;
+   for(const {doc,riesgo:f} of items){
+     if(anterior!==doc){
+       p.append(el('h4',[titulo(doc),doc.revision,doc.fecha,doc.responsable].filter(Boolean).join(' · ')));
+       anterior=doc;
+     }
+     if(f)p.append(el('p',[f.nombre,f.descripcion,'Ig '+(f.ig||'—')+' × Ip '+(f.ip||'—'),f.medidas].filter(Boolean).join(' · ')));
+     else lectura.mostrar({...doc,evaluaciones:[],herramientas:[]},null,true);
+   }
+ }
+ async function revisar(a){
+   if(trabajando||revisando||!tecnico())return;
+   revisando=true;lista.replaceChildren();
+   const comun=a.ambito==='Gatera';
+   lista.append(boton('Volver sin aprobar',()=>{revisando=false;return buscar(true);}),el('h3',a.nombre));
+   if(!comun)lista.append(el('p',[a.x.codigo,a.x.direccion].filter(Boolean).join(' · ')));
+   try{
+     if(a.anterior){
+       const previo=el('details');previo.append(el('summary','Comparar con los datos anteriores'));
+       for(const {doc,riesgo} of a.cambios){
+         const d=a.anterior.plan.elementos.find(y=>y.id===doc.id);
+         if(!d)continue;
+         const f=riesgo&&d.evaluaciones?.flatMap(e=>e.filas).find(f=>f.id===riesgo.id);
+         if(!riesgo||f)mostrar(previo,[{doc:d,riesgo:f}]);
+       }
+       lista.append(previo);
+     }
+     const nuevo=el('article');lista.append(nuevo);
+     mostrar(nuevo,a.cambios);
+     const imagenes=Array.from(nuevo.querySelectorAll('img'));
+     if(imagenes.some(im=>!im.getAttribute('src')))throw Error('Hay una imagen sin contenido. Revisa los planos.');
+     await Promise.all(imagenes.map(im=>im.decode()));
+     const ident=await identidad();
+     if(!ident)throw Error('Vuelve a la bandeja y vincula primero tu certificado.');
+     if(!ident.publica)await prepararAutoFirma();
+     if(!lista.contains(nuevo))return;
+     const aviso=el('p',comun?'Una firma para todo lo que ves aquí. Se reutiliza en cualquier instalación mientras el contenido sea idéntico.':'Solo se firman las aportaciones mostradas para esta instalación.');
+     const ok=boton(comun?'Firmar novedades de la Gatera':'OK · Firmar aportaciones',async()=>{
+       if(trabajando||!tecnico()||!lista.contains(nuevo)||!confirm('¿Confirmas la revisión de '+a.nombre+'?'))return;
+       trabajando=true;lista.inert=true;aviso.textContent=ident.publica?'Esperando la firma…':'Esperando a AutoFirma…';
+       try{
+         await aprobar(a,ident);revisando=false;estado.textContent='Conformidad registrada en Dropbox.';lista.replaceChildren();
+       }catch(e){aviso.textContent=e.message;}
+       finally{trabajando=false;lista.inert=false;}
+       if(!revisando)await buscar(true);
+     });
+     lista.append(aviso,ok);
+   }catch(e){lista.append(el('p','No se puede aprobar. '+e.message));}
+ }
+ async function buscar(manual=false){
+   if(trabajando||revisando||!tecnico()||document.hidden&&!manual)return;
+   trabajando=true;estado.textContent='Consultando revisiones…';
+   const avisos=[],fallos=[];
+   try{
+     const g=await catalogo();
+     if(g.cambios.length)avisos.push(g);
+     for(const co of await consultoras()){
+       let clientes;
+       try{clientes=(await opcional(maestro(co.id),{clientes:[]})).datos.clientes;if(!Array.isArray(clientes))throw Error('Registro incorrecto');}catch{fallos.push(co.nombre);continue;}
+       for(const c of clientes.filter(c=>c.activo!==false)){
+         try{
+           for(const a of (await sincronizar(rutaCliente(co,c),co.id,g)).lista)avisos.push({...a,co,nombre:[co.nombre,c.nombre,a.x.nombre].join(' · ')});
+         }catch(e){fallos.push(co.nombre+' · '+c.nombre+' · '+e.message);}
+       }
+     }
+     lista.replaceChildren();
+     for(const a of avisos){
+       const fila=el('article'),n=a.cambios.filter(x=>x.riesgo).length;
+       fila.append(el('strong',a.nombre),el('p','Elementos nuevos o modificados · '+(a.cambios.length-n)+' / Riesgos · '+n));
+       if(a.espera===true)fila.append(el('p','También hay contenido común pendiente de firma.'));
+       fila.append(boton(a.ambito==='Gatera'?'Revisar contenido común':'Revisar aportaciones',()=>revisar(a)));lista.append(fila);
+     }
+     abrir.textContent='Revisiones de Autoprotección · '+avisos.length+' pendientes';
+     estado.textContent=fallos.length?'Sin comprobar · '+fallos.join(' / '):avisos.length?'Hay datos pendientes de tu OK.':'Sin revisiones pendientes.';
+   }catch(e){estado.textContent='No se pudieron comprobar los avisos. '+e.message;}
+   finally{trabajando=false;}
+ }
+ configurar().then(()=>buscar()).catch(e=>{estado.textContent=e.message;});setInterval(()=>buscar(),180000);
+}

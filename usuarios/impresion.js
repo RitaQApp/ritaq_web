@@ -5,8 +5,13 @@ const css=`
 @page{size:A4 portrait;margin:0}
 *{box-sizing:border-box}
 body{margin:0;color:#101820;font:11pt/1.2 Tecnico,sans-serif;overflow-wrap:anywhere;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-.hoja{display:flex;flex-direction:column;width:210mm;height:296mm;padding:10mm 15mm 9mm 25mm;background:white;margin:auto;break-after:page}
+.hoja{position:relative;display:flex;flex-direction:column;width:210mm;height:296mm;padding:10mm 15mm 9mm 25mm;background:white;margin:auto;break-after:page}
 .hoja:last-child{break-after:auto}
+.firmasPlan{position:absolute;left:6mm;bottom:15mm;width:16mm;display:flex;flex-direction:column;gap:6mm;color:#c00000;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.firmaPlan{position:relative;width:16mm;height:112mm;background:white;border:1pt solid #c00000;flex:none;color:#c00000}
+.firmaPlan .vertical{position:absolute;left:50%;top:50%;width:108mm;height:14mm;transform:translate(-50%,-50%) rotate(-90deg);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font:9pt/1.1 Tecnico,sans-serif}
+.firmaPlan strong{font-size:10pt;letter-spacing:.35pt}
+.firmaPlan .nombre{font-size:8.5pt;max-width:100%;overflow-wrap:anywhere}
 header{display:grid;grid-template-columns:24mm 1fr 23mm;align-items:center;text-align:center;border:1px solid #002060;font-size:9pt;color:#002060;padding:1mm;flex:none}
 header img{max-height:10mm}header strong{display:block;font-size:11pt}
 footer{text-align:right;font-size:9pt;color:#002060;height:5mm;flex:none}
@@ -139,7 +144,20 @@ async function prepararImagenes(d){
      }
    }));
 }
-export async function imprimir(w,c,elegidos,organizacion,centro,parcial){
+function cajasFirma(hoja,firmas){
+ const grupo=el('aside');grupo.className='firmasPlan';
+ function caja(cargo,nombre,direccion=false){
+   const recuadro=el('div'),texto=el('div');
+   recuadro.className='firmaPlan';texto.className='vertical';
+   texto.append(el('strong',direccion?'ESPACIO PARA FIRMA':'DATOS FIRMADOS ELECTRÓNICAMENTE'),el('span',cargo));
+   if(nombre){const n=el('span',nombre);n.className='nombre';texto.append(n);}
+   recuadro.append(texto);grupo.append(recuadro);
+ }
+ caja('Técnico de Prevención',firmas.tecnico);
+ if(firmas.direccion)caja('Dirección',firmas.direccion,true);
+ hoja.append(grupo);
+}
+export async function imprimir(w,c,elegidos,organizacion,centro,parcial,firmas={}){
  const d=w.document;
  try{
    d.title=centro?'Plan de Autoprotección · '+centro.nombre:'Información Documentada del Sistema a Demanda';
@@ -151,6 +169,12 @@ export async function imprimir(w,c,elegidos,organizacion,centro,parcial){
    cab.append(logo,texto,el('div',new Date().toLocaleDateString('es-ES')));
    const aviso=el('div','COPIA NO CONTROLADA. Este PDF refleja el contenido de RitaQ en la fecha de emisión. La copia descargada no se actualiza cuando cambia el original. Esta indicación no implica que sea un borrador ni que carezca de validez. Comprueba en RitaQ que siga vigente antes de utilizarla.');
    aviso.className='aviso';const avisos=[aviso];
+   if(centro){
+     const f=centro.conformidad;
+     if(!f?.id)throw Error('Falta la conformidad de los datos.');
+     const prueba=el('div','Última conformidad técnica de los datos · '+f.fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+f.id.slice(0,16)+'\nLa firma corresponde a los datos técnicos de origen. Se excluyen los datos identificativos de la organización. Esta copia se genera a demanda. La conformidad de los datos no sustituye la firma del PDF.');
+     prueba.className='aviso';prueba.style.whiteSpace='pre-line';avisos.push(prueba);
+   }
    if(parcial){
      const alerta=el('div','EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Este documento recoge únicamente parte de la información de la instalación y no sustituye al plan completo.');
      alerta.className='aviso parcial';avisos.push(alerta);
@@ -168,6 +192,7 @@ export async function imprimir(w,c,elegidos,organizacion,centro,parcial){
    const {paginas,entradas}=paginar(d,cab,origen);
    if(!entradas.length)entradas.push({texto:'Contenido seleccionado',pagina:1});
    const primeras=indice(d,cab,avisos,entradas);
+   if(centro)cajasFirma(primeras[0].h,firmas);
    const todas=[...primeras,...paginas];
    d.body.replaceChildren(...todas.map(x=>x.h));
    todas.forEach((p,i)=>{p.pie.textContent='Página '+(i+1)+' de '+todas.length;});
