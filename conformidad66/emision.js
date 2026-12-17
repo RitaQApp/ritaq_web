@@ -1,6 +1,8 @@
+import {tituloPublico} from '../usuarios/lectura.js?v=73';
+import {ordenPlan} from '../usuarios/estado-plan.js?v=60';
 import {consultarAutor} from './pdf.js?v=72';
 import {plan} from './plan.js?v=72';
-import {opcional,vigentes,tecnico,identidad,prepararAutoFirma,rutaCliente} from './datos.js?v=72';
+import {opcional,vigentes,tecnico,identidad,prepararAutoFirma,rutaCliente} from './datos.js?v=73';
 import {guardar,leer,maestro} from '../profesionales/datos.js?v=16';
 import {bin,base64,huella,hash} from './motor.js';
 import {verificar} from './verificar.js';
@@ -13,11 +15,11 @@ function vigente(x,docs){
  if(!ids.length||new Set(ids).size!==ids.length||ids.some(i=>!i))throw Error('Selección de apartados incorrecta.');
  return ids.map(id=>{const d=x.plan.elementos.find(e=>e.id===id);if(!d)throw Error('Contenido no publicado.');return d;});
 }
-export async function versionPDF(c,x,docs,dir){
+export async function versionPDF(c,x,docs,dir,logo){
  const ids=vigente(x,docs).map(d=>d.id);
  if(dir&&(!x.nombreDireccion||dir!==x.nombreDireccion.trim()))throw Error('La Dirección ha cambiado.');
  const sel={v:71,centro:x.id,revision:x.conformidad.id,ids,direccion:!!dir};
- const clave=await huella([sel,c.nombre,await fotoId(c.logo_azul||''),x.conformidad.tecnico]);
+ const clave=await huella([sel,c.nombre,logo??await fotoId(c.logo_azul||''),x.conformidad.tecnico]);
  return {sel,clave,c,x,docs:vigente(x,docs),dir};
 }
 async function actualizar(ruta,fn){
@@ -93,14 +95,114 @@ export async function solicitar(v,registrar=true){
  await comprobar(v);
  return modelo.sellar(der);
 }
+export function conLimite(p,ms=30000){
+ let t;
+ return Promise.race([p,new Promise((_,fail)=>{t=setTimeout(()=>fail(Error('Dropbox no responde. Vuelve a comprobar la solicitud.')),ms);})]).finally(()=>clearTimeout(t));
+}
+function descripcion(v){
+ const tipo=v.docs.length===v.x.plan.elementos.length&&!v.x.conformidad.parcial?'Plan completo':'Extracto · '+v.docs.map((d,i)=>tituloPublico(d)||'Apartado '+(i+1)).join(' / ');
+ return tipo+(v.dir?' · Con recuadro de Dirección':v.x.nombreDireccion?' · Sin recuadro de Dirección':'');
+}
+export async function disponibles(co,c,ruta,x,reg){
+ const r=reg||(await leerRegistro(ruta)).datos;
+ const docs=ordenPlan(x),opciones=new Map(),porId=new Map(docs.map(d=>[d.id,d]));
+ const logo=await fotoId(c.logo_azul||'');
+ async function incluir(ds,dir,k){
+  if(!ds.length||ds.some(d=>!d))return;
+  const v=await versionPDF(c,x,ds,dir,logo);
+  if(k&&k!==v.clave||!r.firmas[v.clave])return;
+  opciones.set(v.clave,{...v,co,ruta});
+ }
+ for(const [k,f] of Object.entries(r.firmas)){
+  const s=f.sel;
+  if(s?.centro!==x.id||s.revision!==x.conformidad.id||!Array.isArray(s.ids)||new Set(s.ids).size!==s.ids.length)continue;
+  await incluir(s.ids.map(id=>porId.get(id)),s.direccion?x.nombreDireccion?.trim():'',k);
+ }
+ if(Object.values(r.firmas).some(f=>!f.sel)){
+  for(const dir of ['',...(x.nombreDireccion?.trim()?[x.nombreDireccion.trim()]:[])]){
+   await incluir(docs,dir);
+   for(const d of docs)await incluir([d],dir);
+  }
+ }
+ return [...opciones.values()];
+}
+function enlaces(d,p,vs,abrir){
+ p.replaceChildren();
+ const h=d.createElement('strong');h.textContent='PDF firmados de esta instalación · '+vs.length;p.append(h);
+ for(const v of vs){
+  const b=d.createElement('button');b.type='button';b.textContent=descripcion(v);
+  b.style.cssText='display:block;max-width:100%;margin:7px 0;padding:8px 12px;border-radius:6px;border:1px solid #008b95;color:#002060;background:#008b951c;font:inherit;text-align:left;white-space:normal;cursor:pointer';
+  b.onclick=()=>abrir(v);p.append(b);
+ }
+}
+export function panelFirmados(p,co,c,ruta,x){
+ const d=document,grupo=d.createElement('div'),estado=d.createElement('p'),ref=d.createElement('button');
+ ref.type='button';ref.textContent='Consultar PDF firmados';
+ ref.onclick=async()=>{
+  ref.disabled=true;estado.textContent='Consultando firmas…';grupo.replaceChildren();
+  try{
+   const a=await conLimite(disponibles(co,c,ruta,x));
+   estado.textContent=a.length?'Elige una versión para comprobarla y abrirla.':'No se encontraron firmas para la revisión actual.';
+   enlaces(d,grupo,a,v=>{
+    const w=window.open('','_blank');if(w)return verFirmado(w,v);
+    estado.textContent='Permite ventanas emergentes para abrir el PDF.';
+   });
+  }catch(e){estado.textContent=e.message;}finally{ref.disabled=false;}
+ };
+ p.append(ref,estado,grupo);
+}
+async function espera(w,v){
+ const d=w.document;
+ d.title='Estado de la solicitud · '+v.x.nombre;
+ d.body.style.cssText='font:16px/1.45 system-ui;color:#002060;max-width:900px;margin:32px auto;padding:0 20px;overflow-wrap:anywhere';
+ d.body.replaceChildren();
+ const poner=(tag,t)=>{const a=d.createElement(tag);a.textContent=t;d.body.append(a);return a;};
+ poner('h2',v.x.nombre+' · Solicitud '+v.clave.slice(0,10));
+ poner('p',descripcion(v));
+ const estado=poner('p','Buscando versiones firmadas…'),btn=poner('button','Comprobar ahora');
+ btn.style.cssText='color:#602682;background:#7030a01a;border:1px solid #7030a0;padding:8px;font:inherit;cursor:pointer';
+ const nota=poner('p',''),lista=poner('div','');
+ let fin=false,activo=false,timer,veces=0;
+ function detener(){fin=true;clearTimeout(timer);}
+ function salir(){return fin||w.closed||w.document!==d;}
+ function abrir(a){
+  if(salir())return;
+  detener();return verFirmado(w,a,false);
+ }
+ w.addEventListener('pagehide',detener,{once:true});
+ async function comprobarAhora(){
+  if(salir()||activo)return;
+  activo=true;btn.disabled=true;clearTimeout(timer);
+  try{
+   const r=(await conLimite(leerRegistro(v.ruta))).datos;
+   if(salir())return;
+   if(r.firmas[v.clave])return abrir(v);
+   const vs=await disponibles(v.co,v.c,v.ruta,v.x,r);
+   if(salir())return;
+   const iguales=vs.filter(a=>a.docs.length===v.docs.length&&a.docs.every(doc=>v.sel.ids.includes(doc.id)));
+   const viejas=Object.values(r.firmas).filter(f=>f.sel?.centro===v.x.id&&f.sel.revision!==v.sel.revision).length;
+   estado.textContent=r.solicitudes[v.clave]?'Esperando al firmante automático. Puedes abrir aquí cualquier versión ya firmada.':'La solicitud ya no consta. Vuelve a abrir la instalación para consultar su revisión actual.';
+   nota.textContent=iguales.some(a=>!!a.dir!==!!v.dir)?'Hay una versión firmada con otra opción de Dirección.':iguales.length?'Hay una versión firmada con otro orden de apartados.':vs.length?'Puedes abrir los PDF firmados de abajo. Cada combinación lleva su propia firma.':viejas?'Las firmas localizadas corresponden a otra revisión.':'No se encontraron versiones firmadas para esta revisión.';
+   enlaces(d,lista,vs,abrir);
+   if(!r.solicitudes[v.clave])veces=20;
+  }catch(e){if(!salir())estado.textContent=e.message;}
+  finally{
+   activo=false;btn.disabled=false;
+   if(!salir()&&++veces<=20){btn.textContent='Comprobar ahora · actualización automática cada 15 s';timer=setTimeout(comprobarAhora,15000);}
+   else {btn.textContent='Comprobar ahora';if(!salir()&&veces>20)estado.textContent='La actualización automática ha terminado. Si la firma sigue sin aparecer, comprueba que el servicio de firma está activo.';}
+  }
+ }
+ btn.onclick=()=>{veces=0;return comprobarAhora();};
+ return comprobarAhora();
+}
 export async function verFirmado(w,v,descarga=false){
  const d=w.document;
  function aviso(t){d.body.textContent=t;}
  try{
   aviso('Comprobando la firma del plan…');
-  const pdf=await solicitar(v,descarga);
+  const pdf=await conLimite(solicitar(v,descarga),60000);
   if(w.closed)return;
-  if(!pdf){aviso('Esta selección todavía no tiene firma electrónica. RitaQ ha registrado la solicitud para el técnico. Cuando esté firmada, vuelve a solicitar la misma selección.');return;}
+  if(!pdf)return await espera(w,v);
   const url=w.URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
   w.addEventListener('pagehide',()=>w.URL.revokeObjectURL(url),{once:true});
   const {x,docs}=v;

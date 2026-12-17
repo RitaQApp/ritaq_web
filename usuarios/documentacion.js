@@ -1,8 +1,8 @@
-import {emitirFirmado} from '../conformidad66/emision.js?v=72';
-import {vigentes} from '../conformidad66/datos.js?v=72';
+import {emitirFirmado,panelFirmados,conLimite} from '../conformidad66/emision.js?v=73';
+import {vigentes} from '../conformidad66/datos.js?v=73';
 import {ordenPlan} from './estado-plan.js?v=60';
 import {imprimir} from './impresion.js?v=72';
-import {lector,visorPlan,tituloPublico} from './lectura.js?v=72';
+import {lector,visorPlan,tituloPublico} from './lectura.js?v=73';
 import {elegir,seleccion} from '../herramientas/seleccion.js';
 import {leer,claveConsultora,el,boton} from '../profesionales/datos.js?v=16';
 const familias=['Generalidades','Contexto de la Organización','Partes Interesadas','Alcance','Políticas y Compromisos','Roles y Responsabilidades','Legislación y Normativa','Otros Aspectos','Autoprotección'];
@@ -22,7 +22,7 @@ async function emitir(centro,elegidos){
  w.document.body.textContent='Preparando el documento…';
  if(centro){
    try{
-    const vigente=(await vigentes(ruta)).find(x=>x.id===centro.id);
+    const vigente=(await conLimite(vigentes(ruta))).find(x=>x.id===centro.id);
     if(!vigente||vigente.conformidad.id!==centro.conformidad.id||vigente.conformidad.fecha!==centro.conformidad.fecha)
       throw Error('Se ha actualizado el plan. Vuelve a abrir el visor.');
     if(!elegidos.length||elegidos.some(o=>!centro.plan.elementos.includes(o.doc)))throw Error('La selección no corresponde a esta instalación.');
@@ -34,7 +34,7 @@ async function emitir(centro,elegidos){
  if(centro)return emitirFirmado(w,co,c,ruta,centro,elegidos.map(o=>o.doc),direccion);
  return imprimir(w,c,elegidos,organizacion,centro,parcial,firmas);
 }
-if(soloPlan){p.replaceChildren();if(!centros.length){p.textContent=mensaje||'No hay planes aprobados disponibles.';return;}visorPlan(p,centros,ordenPlan,estadoPlan,emitir);return;}
+if(soloPlan){p.replaceChildren();if(!centros.length){p.textContent=mensaje||'No hay planes aprobados disponibles.';return;}visorPlan(p,centros,ordenPlan,estadoPlan,emitir,(p,x)=>panelFirmados(p,co,c,ruta,x));return;}
 if(generador){
  p.replaceChildren();
  const lista=el('div'),menu=el('div'),resultado=el('div');
@@ -42,6 +42,7 @@ if(generador){
  p.append(menu,lista,resultado);if(mensaje)p.append(el('p',mensaje));
  function opciones(docs,centro=null){
    lista.replaceChildren();resultado.textContent='';
+   if(centro)panelFirmados(lista,co,c,ruta,centro);
    const items=docs.map((doc,i)=>({doc,titulo:tituloPublico(doc)||'Contenido sin encabezado '+(i+1),anexos:[]}));
    if(!centro)items.unshift({titulo:'Información de la Organización',doc:null});
    if(!items.length){resultado.textContent='Esta instalación todavía no tiene contenido asignado.';return;}
@@ -84,7 +85,7 @@ if(generador){
  menu.append(selector);return;
 }
 p.replaceChildren();
-if(mensaje)p.append(el('p',mensaje));if(centros.length)visorPlan(p,centros,ordenPlan,estadoPlan,emitir);
+if(mensaje)p.append(el('p',mensaje));if(centros.length)visorPlan(p,centros,ordenPlan,estadoPlan,emitir,(p,x)=>panelFirmados(p,co,c,ruta,x));
 p.append(organizacion(c,false));
 let f=1;const secuencia={prefijo:'',n:0};
 for(let i=0;i<familias.length;i++){

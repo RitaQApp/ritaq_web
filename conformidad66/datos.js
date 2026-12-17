@@ -243,7 +243,35 @@ export async function aprobar(a,ident){
    if(!x||await hash(x)!==await hash(a.x))throw Error('Ha cambiado la propuesta. Vuelve a revisarla.');
    actual=await analizar(a.ruta,x,b,archivo.locales);
  }
+ if(a.ambito==='Gatera'&&a.origenGuardado){
+   const solicitadas=new Set(declaracion.claves);
+   actual={...actual,cambios:actual.cambios.filter(i=>solicitadas.has(i.clave))};
+ }
  if(actual.ambito!==a.ambito||await hash(conjunto(actual.cambios))!==await hash(declaracion.claves))throw Error('Han cambiado los contenidos. Actualiza la bandeja.');
  archivo.datos.firmas.push({declaracion,...firma});
  await guardar(ruta,archivo.datos,archivo.rev);
+}
+
+export async function firmarOrigen(origen,herramienta){
+ if(!tecnico())throw Error('Solo ALS puede aprobar contenidos.');
+ const guardadas=[];
+ if(herramienta){
+  for(const v of origen.vinculos.filter(v=>v.sistema==='Autoprotección')){
+   const ps=await piezas({id:v.elemento,evaluaciones:[{...v,herramienta:'HER-001'}]},true);
+   guardadas.push(...ps.filter(i=>i.riesgo));
+  }
+ }else guardadas.push(...(await piezas({...origen,evaluaciones:[]},true)).filter(i=>!i.riesgo));
+ const g=await catalogo(),claves=new Set(conjunto(guardadas));
+ const cambios=g.cambios.filter(i=>claves.has(i.clave));
+ if([...claves].some(k=>!g.comunes.has('Gatera:'+k)&&!cambios.some(i=>i.clave===k)))throw Error('El catálogo ha cambiado. Revisa el contenido.');
+ if(!cambios.length)return 'Guardado. No hay cambios técnicos pendientes de firma.';
+ if(!g.ident)throw Error('Incorpora primero tu certificado.');
+ try{
+ if(!confirm(herramienta?'¿Firmar ahora la conformidad de los riesgos de Autoprotección nuevos o modificados ('+cambios.length+')?':'¿Firmar la conformidad de este elemento para todas las instalaciones?'))return 'Guardado sin aprobar. La nueva versión queda pendiente.';
+ if(!g.ident.publica)await prepararAutoFirma();
+ await aprobar({...g,cambios,origenGuardado:true},g.ident);
+ const b=await base();
+ if(cambios.some(i=>!b.comunes.has('Gatera:'+i.clave)))throw Error('No se pudo verificar el registro de conformidad.');
+ return 'Guardado y firmado. La conformidad se reutiliza en todas las instalaciones.';
+ }finally{window.dispatchEvent(new Event('ritaq-conformidad'));}
 }

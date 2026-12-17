@@ -1,4 +1,4 @@
-import {desplegable} from '../../../herramientas/gatera.js?v=53';
+import {desplegable} from '../../../herramientas/gatera.js?v=73';
 import {proteger} from '../../../herramientas/datos.js';
 import {clasificar} from './clasificacion.js?v=20261208-08';
 import {el,btn,field} from './dom.js?v=20261207-1919';import {nuevo} from './datos.js?v=20261207-1919';import {estructura} from './estructura.js?v=20261207-1919';import {vista} from './vista_previa.js?v=35';import {listar,leer,grabar,catalogos,borrarDefinitivo,grabarBorrador,listarBorradores,borrarBorrador} from './almacenamiento.js?v=49';
@@ -69,7 +69,10 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  const tabs=el('div',host);tabs.className='rd-tabs';['DATOS GENERALES','CAPÍTULOS Y APARTADOS','VISTA PREVIA'].forEach((t,j)=>{const b=btn(tabs,t,()=>{tab=j;paint();});b.classList.toggle('active',tab===j);});const panel=el('div',host);panel.className='rd-panel';if(tab===0){for(const [k,l] of [['codigo','Código'],['titulo','Título del elemento'],['revision','Revisión'],['fecha','Fecha'],['responsable','Responsable'],['observaciones','Observaciones internas']])field(panel,l,doc,k,k==='observaciones');if(original)btn(panel,'HERRAMIENTAS VINCULADAS · HER-001',()=>{her.local.scrollIntoView({block:'nearest'});her.abrir(doc);});
  }else if(tab===1)estructura(panel,doc,()=>{dirty=true;paint();});else vista(panel,doc);panel.oninput=()=>dirty=true;
  btn(host,'GRABAR BORRADOR',()=>task(async()=>{await grabarBorrador({...doc,originalDefinitivo:original});dirty=false;status.textContent='Borrador grabado en Dropbox.';}));
- function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}mode='finals';});}
+ function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
+ try{const m=await import('../../../conformidad66/datos.js?v=73');message=await m.firmarOrigen(target,false);}
+ catch(e){message='Guardado. No se ha confirmado la firma del elemento. '+e.message;}
+ }mode='finals';});}
  function finish(copy){save(copy).then(()=>{if(mode==='finals')paint();});}
  btn(host,original?'GUARDAR MODIFICACIONES':'GUARDAR ELEMENTO DEFINITIVO',()=>finish(false));if(original)btn(host,'GUARDAR COMO NUEVO ELEMENTO',()=>finish(true));
  }paint();});}

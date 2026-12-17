@@ -1,4 +1,4 @@
-import {montar} from './documentacion/editor/inicio.js?v=50';
+import {montar} from './documentacion/editor/inicio.js?v=73';
 
 export function iniciarSalud(){
  const id = key => document.getElementById(key);

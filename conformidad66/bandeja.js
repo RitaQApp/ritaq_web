@@ -1,9 +1,9 @@
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {lector,tituloPublico} from '../usuarios/lectura.js?v=72';
+import {lector,tituloPublico} from '../usuarios/lectura.js?v=73';
 import {tecnico,rutaCliente,opcional,vigentes} from './datos.js?v=72';
 import {ordenPlan} from '../usuarios/estado-plan.js?v=60';
-import {verFirmado,leerRegistro,preparar,iniciarLote,versionPDF,firmarEdicion} from './emision.js?v=72';
+import {conLimite,verFirmado,leerRegistro,preparar,iniciarLote,versionPDF,firmarEdicion} from './emision.js?v=73';
 
 export function bandeja(){
  const caja=el('details'),lista=el('div'),estado=el('p'),pasos=el('div');
@@ -17,21 +17,22 @@ export function bandeja(){
  const ninguno=boton('Desmarcar',()=>marcar(''));
  function marcar(k){for(const f of filas)f.check.checked=k==='*'||f[k]===true;}
  function bloquear(v){ocupado=v;lista.inert=v;for(const b of [consulta,lote,completos,pedidos,todos,ninguno])b.disabled=v;}
- caja.append(el('summary','Planes y extractos · Firma por lotes'),el('p','Se incluyen el plan de cada instalación, los extractos de un elemento y las selecciones solicitadas por los clientes. Las versiones firmadas se pueden abrir y descargar desde aquí.'),consulta,completos,pedidos,todos,ninguno,lista,lote,estado,pasos);
+ caja.append(el('summary','Planes y extractos · Consulta y firma manual opcional'),el('p','La emisión automática requiere el firmante privado conectado. Aquí puedes consultar lo ya firmado y utilizar AutoFirma manualmente si lo necesitas.'),consulta,completos,pedidos,todos,ninguno,lista,lote,estado,pasos);
  caja.ontoggle=()=>{if(caja.open&&!cargado)buscar();};
  async function buscar(){
   if(ocupado||!tecnico())return;
   bloquear(true);lista.replaceChildren();pasos.replaceChildren();filas=[];aviso('Buscando versiones pendientes…');
   const errores=[];let hechas=0;
   try{
-   for(const co of await consultoras()){
+   for(const co of await conLimite(consultoras())){
     let clientes;
-    try{clientes=(await opcional(maestro(co.id),{clientes:[]})).datos.clientes;}catch(e){errores.push(co.nombre+' · '+e.message);continue;}
+    try{clientes=(await conLimite(opcional(maestro(co.id),{clientes:[]}))).datos.clientes;}catch(e){errores.push(co.nombre+' · '+e.message);continue;}
     for(const c of clientes.filter(o=>o.activo!==false)){
      try{
-      const ruta=rutaCliente(co,c),centros=await vigentes(ruta);
+      aviso('Buscando PDF · '+co.nombre+' · '+c.nombre);
+      const ruta=rutaCliente(co,c),centros=await conLimite(vigentes(ruta));
       if(!centros.length)continue;
-      const r=(await leerRegistro(ruta)).datos;
+      const r=(await conLimite(leerRegistro(ruta))).datos;
       for(const x of centros){
        const docs=ordenPlan(x),opciones=new Map();
        async function agregar(d,dir,pedido=false,clave=null){
@@ -59,7 +60,7 @@ export function bandeja(){
        function mostrar({v,pedido}){
 
         const completo=!x.conformidad.parcial&&v.docs.length===docs.length;
-        const texto=(pedido?'Solicitado · ':'')+(completo?'Plan completo':'Extracto · '+v.docs.map(d=>tituloPublico(d)||'Contenido sin título').join(' / '))+(v.dir?' · Con recuadro de Dirección':'');
+        const texto=(pedido?'Solicitud '+v.clave.slice(0,10)+' · ':'')+(completo?'Plan completo':'Extracto · '+v.docs.map(d=>tituloPublico(d)||'Contenido sin título').join(' / '))+(v.dir?' · Con recuadro de Dirección':x.nombreDireccion?' · Sin recuadro de Dirección':'');
         if(r.firmas[v.clave]){
          hechas++;
          const fila=el('div'),b=boton('Vista previa firmada',()=>{

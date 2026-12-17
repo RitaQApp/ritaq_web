@@ -1,10 +1,11 @@
-import {bandeja} from './bandeja.js?v=72';
+import {conLimite} from './emision.js?v=73';
+import {bandeja} from './bandeja.js?v=73';
 import {panelPDF} from './pdf.js?v=72';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
 import {pedir,abrirConClic} from './acceso.js?v=72';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=72';
-import {lector} from '../usuarios/lectura.js?v=72';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=73';
+import {lector} from '../usuarios/lectura.js?v=73';
 
 const host=document.getElementById('revisiones64');
 const titulo=d=>[d.codigo,d.titulo].filter(Boolean).join(' · ');
@@ -22,9 +23,26 @@ if(host&&tecnico()){
  acuse.setAttribute('role','status');acuse.style.fontWeight='bold';
  const fecha=f=>new Date(f).toLocaleString('es-ES');
  const tituloBandeja='Revisiones de Autoprotección';
- host.append(registro,acuse,resumen);
+ const alerta=el('section');
+ alerta.setAttribute('role','alert');
+ alerta.style.cssText='background:rgba(193,36,49,.09);border:1px solid #af2336;color:#852033;padding:10px;margin-bottom:12px;overflow-wrap:anywhere';
+ alerta.hidden=true;
+ host.append(alerta,registro,acuse,resumen);
+ function notificar(avisos,errores){
+   alerta.hidden=!avisos.length&&!errores.length;
+   alerta.replaceChildren();
+   if(avisos.length){
+    alerta.append(el('strong','Tienes contenido de Autoprotección que revisar'));
+    for(const a of avisos){
+     const n=a.cambios.filter(i=>i.riesgo).length;
+     alerta.append(el('div',a.nombre+' · Elementos: '+(a.cambios.length-n)+' · Riesgos: '+n));
+    }
+    alerta.append(boton('Revisar ahora',()=>{lista.hidden=false;lista.scrollIntoView?.({block:'start'});}));
+   }
+   if(errores.length)alerta.append(el('div','Comprobación incompleta. '+errores.join(' / ')),boton('Reintentar consulta',()=>buscar(true)));
+ }
  async function configurar(){
-   const ident=await identidad();
+   const ident=await conLimite(identidad());
    registro.replaceChildren(el('strong','Certificado del técnico de prevención'));
    if(ident){
     const dias=Math.ceil((ident.fin-Date.now())/86400000);
@@ -104,7 +122,7 @@ if(host&&tecnico()){
      const imagenes=Array.from(nuevo.querySelectorAll('img'));
      if(imagenes.some(im=>!im.getAttribute('src')))throw Error('Hay una imagen sin contenido. Revisa los planos.');
      await Promise.all(imagenes.map(im=>im.decode()));
-     const ident=await identidad();
+     const ident=await conLimite(identidad());
      if(!ident)throw Error('Vuelve a la bandeja y vincula primero tu certificado.');
      if(!ident.publica)await prepararAutoFirma();
      if(!lista.contains(nuevo))return;
@@ -130,7 +148,7 @@ if(host&&tecnico()){
    const avisos=[],fallos=[];
    const lento=setTimeout(()=>{estado.textContent='La consulta de revisiones de Autoprotección sigue en curso. Puedes gestionar el certificado por separado.';},25000);
    try{
-     const g=await catalogo();
+     const g=await conLimite(catalogo(),90000);
      const fechas=[...g.comunes.values()].sort();
      resumen.textContent=(g.cambios.length?'Gatera · '+g.cambios.length+' contenidos sin conformidad':fechas.length?'Gatera · Contenido común firmado':'Gatera · Sin contenido para revisar')+
        (fechas.length?' · Última firma verificada en Dropbox el '+fecha(fechas.at(-1)):'');
@@ -138,9 +156,11 @@ if(host&&tecnico()){
        acuse.textContent=firmado.cambios.every(i=>g.comunes.has('Gatera:'+i.clave))?'Firma del contenido común verificada en Dropbox.':'No se han podido verificar todos los contenidos firmados. Actualiza los avisos antes de repetir la firma.';
      }
      if(g.cambios.length)avisos.push(g);
-     for(const co of await consultoras()){
+     const empresas=await conLimite(consultoras());
+     for(const [pos,co] of empresas.entries()){
+       estado.textContent='Comprobando revisiones · '+(pos+1)+' de '+empresas.length+' · '+co.nombre;
        let clientes;
-       try{clientes=(await opcional(maestro(co.id),{clientes:[]})).datos.clientes;if(!Array.isArray(clientes))throw Error('Registro incorrecto');}catch{fallos.push(co.nombre);continue;}
+       try{clientes=(await conLimite(opcional(maestro(co.id),{clientes:[]}))).datos.clientes;if(!Array.isArray(clientes))throw Error('Registro incorrecto');}catch{fallos.push(co.nombre);continue;}
        for(const c of clientes.filter(c=>c.activo!==false)){
          try{
            for(const a of (await sincronizar(rutaCliente(co,c),co.id,g)).lista)avisos.push({...a,co,nombre:[co.nombre,c.nombre,a.x.nombre].join(' · ')});
@@ -148,6 +168,7 @@ if(host&&tecnico()){
        }
      }
      lista.replaceChildren();
+     notificar(avisos,fallos);
      if(firmado||avisos.length===1)lista.hidden=false;
      if(!avisos.length)lista.append(el('p',fallos.length?'Hay instalaciones sin comprobar.':'No hay revisiones pendientes.'));
      for(const a of avisos){
@@ -165,11 +186,12 @@ if(host&&tecnico()){
      abrir.textContent=tituloBandeja+' · '+(fallos.length?'Consulta incompleta':avisos.length+(avisos.length===1?' pendiente':' pendientes'));
      estado.textContent=fallos.length?'Sin comprobar · '+fallos.join(' / '):avisos.length?'Pendiente de revisión · '+avisos.map(x=>x.nombre).join(' / '):'Sin revisiones pendientes.';
    }catch(e){
-     lista.replaceChildren();abrir.textContent=tituloBandeja+' · Sin verificar';
+     notificar(avisos,[e.message]);lista.replaceChildren();abrir.textContent=tituloBandeja+' · Sin verificar';
      resumen.textContent='';if(firmado)acuse.textContent='No se ha podido confirmar el resultado. Actualiza los avisos antes de repetir la firma.';
      estado.textContent='No se pudieron comprobar los avisos. '+e.message;
    }
    finally{clearTimeout(lento);lista.inert=false;trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
  }
- configurar().then(()=>buscar()).catch(e=>{estado.textContent=e.message;});setInterval(()=>buscar(),180000);
+ window.addEventListener('ritaq-conformidad',()=>{if(trabajando||alta)actualizar=true;else buscar(true);});
+ configurar().then(()=>buscar(true)).catch(e=>{estado.textContent=e.message;notificar([],[e.message]);});setInterval(()=>buscar(),180000);
 }

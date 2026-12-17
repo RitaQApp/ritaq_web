@@ -61,7 +61,7 @@ export function lector(destino,raiz={prefijo:'',n:0}){
   };
 }
 
-export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir){
+export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir,firmados){
   const zona=el('section'),etiqueta=el('label','Instalación'),s=el('select'),salida=el('div');
   zona.className='visorPlan';s.setAttribute('aria-label','Instalación');
   zona.append(el('style',`
@@ -109,7 +109,7 @@ export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir){
         vista.append(d);
       }
     }
-    salida.append(acciones,estado,vista);inicio();
+    salida.append(acciones,estado);firmados?.(salida,centro);salida.append(vista);inicio();
     estado.textContent='Comprobando el contenido del plan…';
     estadoPlan(centro).then(m=>{
       estado.textContent=m?m+'. El PDF se identificará como extracto parcial.':'';
