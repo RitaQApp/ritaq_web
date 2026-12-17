@@ -1,0 +1,186 @@
+import {ttf,tipos} from './fuente.js';
+import {bin,hex} from './motor.js';
+import {evaluar,resultados} from '../herramientas/motor.js';
+const enc=s=>new TextEncoder().encode(s);
+function unir(...xs){
+ const a=xs.map(x=>typeof x==='string'?enc(x):x),b=new Uint8Array(a.reduce((n,x)=>n+x.length,0));
+ let i=0;for(const x of a){b.set(x,i);i+=x.length;}return b;
+}
+const num=n=>String(Math.round(n*100)/100);
+const ref=i=>i+' 0 R',h4=n=>n.toString(16).padStart(4,'0');
+const corregir=s=>String(s??'').normalize('NFC').replace(/[\u200b\ufeff]/g,'').replace(/[▪●]/g,'•').replace(/[–—−‑‐]/g,'-').replace(/\s/g,' ').replace(/\u00ad/g,'').replace(/ﬁ/g,'fi').replace(/ﬂ/g,'fl');
+function glifo(c){if(!tipos[c])throw Error('Carácter no disponible en tecnico.ttf · '+c+' (U+'+h4(c.codePointAt(0))+')');return tipos[c];}
+const ancho=(s,z)=>[...corregir(s)].reduce((a,c)=>a+glifo(c)[1],0)*z/1000;
+const cod=s=>[...corregir(s)].map(c=>h4(glifo(c)[0])).join('');
+function lineas(s,w,z){
+ const a=[];
+ for(const p of String(s??'').split(/\r?\n/)){
+  let l='';
+  for(const t of corregir(p).trim().split(/ +/)){
+   if(l&&ancho(l+' '+t,z)>w){a.push(l);l='';}
+   if(l)l+=' ';
+   for(const c of t){if(ancho(l+c,z)>w){a.push(l);l='';}l+=c;}
+  }
+  a.push(l);
+ }
+ return a;
+}
+const ini='0 .125 .376',teal='0 .42 .45',red='.71 .035 .11';
+function txt(s,x,y,z=12,color=ini,vertical=false){
+ return 'BT /F '+z+' Tf '+color+' rg '+(vertical?'0 1 -1 0':'1 0 0 1')+' '+num(x)+' '+num(y)+' Tm <'+cod(s)+'> Tj ET\n';
+}
+const rect=(x,y,w,h,stroke,fill='1 1 1')=>'q '+fill+' rg '+stroke+' RG .65 w '+[x,y,w,h].map(num).join(' ')+' re B Q\n';
+const flujo=(b,k='')=>unir('<< '+k+' /Length '+b.length+' >>\nstream\n',b,'\nendstream');
+function fuente(add){
+ const raw=bin(atob(ttf));
+ const file=add(flujo(raw,'/Length1 '+raw.length));
+ const desc=add('<< /Type /FontDescriptor /FontName /Tecnico /Flags 32 /FontBBox [-500 -500 1800 1600] /ItalicAngle 0 /Ascent 1020 /Descent -240 /CapHeight 710 /StemV 70 /FontFile2 '+ref(file)+' >>');
+ const map=new Map();for(const [c,[id,w]] of Object.entries(tipos))map.set(id,[c,w]);
+ const widths=[...map].map(([id,[,w]])=>id+' ['+w+']').join(' ');
+ const sub=add('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Tecnico /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor '+ref(desc)+' /CIDToGIDMap /Identity /W ['+widths+'] >>');
+ let cmap='/CIDInit /ProcSet findresource begin\n12 dict begin begincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /TecnicoUnicode def /CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n';
+ const pares=[...map].map(([id,[c]])=>'<'+h4(id)+'> <'+h4(c.charCodeAt(0))+'>');
+ while(pares.length){const a=pares.splice(0,90);cmap+=a.length+' beginbfchar\n'+a.join('\n')+'\nendbfchar\n';}
+ const unicode=add(flujo(enc(cmap+'endcmap CMapName currentdict /CMap defineresource pop end end')));
+ return add('<< /Type /Font /Subtype /Type0 /BaseFont /Tecnico /Encoding /Identity-H /DescendantFonts ['+ref(sub)+'] /ToUnicode '+ref(unicode)+' >>');
+}
+const W=490,X=70;
+const limpiar=s=>String(s||'').trim().replace(/^AUT-\d+\s*[.·:\-–—]*\s*/i,'').replace(/^(?:cap[ií]tulo\s+|apartado\s+)?\d+(?:\.\d+)*(?:\.\s*[-–—]?|[):–—-])\s+(?=\S)/i,'').replace(/^\d+(?:\.\d+)+\s+(?=\S)/,'');
+export async function plan(c,x,docs,dir,fecha,imagen){
+ const obj=[null,null,null],add=b=>obj.push(b)-1,font=fuente(add);
+ const imgs=new Map();
+ async function foto(src){
+  if(imgs.has(src))return imgs.get(src);
+  const {w,h,jpeg,b}=await imagen(src);
+  if(!w||!h||!b.length)throw Error('Imagen vacía.');
+  const id=add(flujo(b,'/Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /'+(jpeg?'DCTDecode':'FlateDecode')));
+  const im={id,w,h};imgs.set(src,im);return im;
+ }
+ const draw=(im,x,y,w,h)=>'q '+num(w)+' 0 0 '+num(h)+' '+num(x)+' '+num(y)+' cm /I'+im.id+' Do Q\n';
+ let logo='';
+ if(c.logo_azul){const im=await foto(c.logo_azul),k=Math.min(62/im.w,40/im.h);logo=draw(im,498,775,im.w*k,im.h*k);}
+ const sede=[x.codigo,x.nombre,x.direccion].filter(Boolean).join(' · ');
+ const nombre=lineas(c.nombre,410,11),direccion=lineas(sede,410,11);
+ const top=774-13*(nombre.length+direccion.length);
+ if(top<650)throw Error('Identificación demasiado larga para el encabezado.');
+ const cab=logo+txt('PLAN DE AUTOPROTECCIÓN',X,804,16,teal)+[...nombre,...direccion].map((s,i)=>txt(s,X,787-i*13,11)).join('')+rect(X,top+8,W,.4,teal);
+ const parcial=x.conformidad.parcial||docs.length!==x.plan.elementos.length;
+ const cuerpo=[''],indice=[];let y=top;
+ const poner=s=>{cuerpo[cuerpo.length-1]+=s;};
+ function espacio(h){if(y-h<55){cuerpo.push('');y=top;}}
+ function parrafo(t){for(const l of lineas(t,W,12)){espacio(15);y-=15;poner(txt(l,X,y));}y-=5;}
+ function titulo(t,n){
+  const num=n.pref+(++n.i),s=num+'. '+t,z=n.pref?13:15;
+  const ls=lineas(s,W,z);espacio(ls.length*18+34);y-=6;indice.push({s,p:cuerpo.length});
+  for(const l of ls){espacio(18);y-=18;poner(txt(l,X,y,z,teal));}
+  y-=5;return {i:0,pref:num+'.'};
+ }
+ function tabla(filas,riesgos=false){
+  if(!filas?.length)return;
+  const cols=Math.max(...filas.map(f=>f.length));if(!cols)return;
+  const ws=riesgos?[176,24,24,24,85,157]:Array(cols).fill(W/cols);
+  if(cols>24)throw Error('La tabla tiene demasiadas columnas.');
+  function fila(row,header=false,color=null){
+   const ls=ws.map((w,i)=>lineas(row[i],w-7,10));
+   let resto=Math.max(...ls.map(l=>l.length)),i=0;
+   while(resto){
+    if(y<55+(header?40:19)){cuerpo.push('');y=top;if(riesgos&&!header)fila(filas[0],true);}
+    const n=Math.min(resto,Math.floor((y-61)/12)),h=n*12+6;
+    let left=X;
+    ws.forEach((w,j)=>{
+     const bg=header?'.84 .93 .94':j===3&&color?color.bg:'1 1 1';
+     poner(rect(left,y-h,w,h,j===3&&color?color.fg:'.66 .78 .8',bg));
+     ls[j].slice(i,i+n).forEach((l,k)=>poner(txt(l,left+3,y-12-12*k,10)));
+     left+=w;
+    });
+    y-=h;resto-=n;i+=n;
+   }
+  }
+  filas.forEach((r,i)=>{
+   let color;
+   if(riesgos&&i)color=r[4]==='Intolerable'?{fg:'.9 0 0',bg:'1 .84 .84'}:r[4]==='Controlable'?{fg:'.9 .7 0',bg:'1 .96 .79'}:{fg:'0 .65 .3',bg:'.85 .97 .89'};
+   fila(r,i===0,color);
+  });y-=8;
+ }
+ async function bloques(d,n){
+  for(const b of d.children||[]){
+   if(['capitulo','apartado'].includes(b.tipo)){const t=limpiar(b.titulo);await bloques(b,t?titulo(t,n):n);}
+   else if(b.tipo==='texto')parrafo(b.texto);
+   else if(b.tipo==='tabla')tabla(b.filas);
+   else if(b.tipo==='imagen'){
+    const im=await foto(b.imagen),k=Math.min((b.esProceso||b.tipoImagen==='proceso'?W:W/2)/im.w,(top-90)/im.h);
+    const w=im.w*k,h=im.h*k;espacio(h+24);y-=h;poner(draw(im,X+(W-w)/2,y,w,h));y-=5;
+   }else throw Error('Bloque no compatible. Revisa el contenido.');
+   if(b.pie&&['tabla','imagen'].includes(b.tipo))parrafo(b.pie);
+  }
+ }
+ const raiz={pref:'',i:0};
+ for(const d of docs){
+  await bloques(d,raiz);
+  for(const e of resultados(d).filter(e=>e.sistema==='Autoprotección')){
+   titulo('Evaluación de riesgos',raiz);
+   tabla([['Riesgo y descripción','Ig','Ip','Ir','Clasificación','Medidas'],...e.filas.map(f=>{
+    const v=evaluar(f.ig,f.ip);return [[f.nombre,f.descripcion].filter(Boolean).join(' - '),f.ig,f.ip,v.ir,v.nivel,f.medidas||'-'];
+   })],true);
+   parrafo('Ir = Ig × Ip. 1-5 No significativo · 6-11 Controlable · 12-25 Intolerable. Con Ig = 5 siempre es intolerable.');
+  }
+ }
+ if(!cuerpo.some(Boolean))throw Error('No hay contenido que firmar.');
+ let portada='',pos=top;
+ function aviso(s,color,bg){
+  const ls=lineas(s,W-18,10),h=ls.length*12+14;
+  portada+=rect(X,pos-h,W,h,color,bg)+ls.map((l,i)=>txt(l,X+9,pos-16-12*i,10,color)).join('');pos-=h+8;
+ }
+ if(parcial)aviso('EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Recoge solo parte del contenido de esta instalación y no sustituye al plan completo.',red,'1 .95 .95');
+ aviso('COPIA NO CONTROLADA. Este documento corresponde a la revisión indicada. Una copia descargada no se actualiza al cambiar los datos. Esta indicación no implica que sea un borrador ni que carezca de validez. Consulta en RitaQ la versión vigente.',ini,'.95 .98 1');
+ aviso('Versión preparada el '+fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+x.conformidad.id.slice(0,16)+' · La firma se comprueba en el lector de PDF.',teal,'.94 .98 .98');
+ function lateral(cargo,persona,y){
+  portada+=rect(21,y,34,302,red)+txt(cargo,34,y+8,9,red,true)+txt(persona,47,y+8,Math.min(10,Math.floor(2840/Math.max(1,ancho(persona,10)))),red,true);
+ }
+ lateral('FIRMADO ELECTRÓNICAMENTE · TÉCNICO DE PREVENCIÓN',x.conformidad.tecnico,425);
+ if(dir)lateral('ESPACIO PARA FIRMA · DIRECCIÓN',dir,110);
+ const portadas=[portada+txt('Índice',X,pos-22,16,teal)];pos-=34;
+ if(!indice.length)indice.push({s:'Contenido seleccionado',p:1});
+ const filas=[];
+ for(const {s,p} of indice){
+  const ls=lineas(s,W-32,10);
+  ls.forEach((l,i)=>{
+   if(pos<69){portadas.push(txt('Índice',X,top-16,15,teal));pos=top-29;}
+   pos-=11;filas.push({hoja:portadas.length-1,l,pos,p:i===ls.length-1?p:0});
+  });
+ }
+ for(const r of filas){
+  const {hoja,l,pos,p}=r;
+  if(!p&&l.includes(' ')){
+   const a=l.split(' '),extra=(W-32-ancho(l,10))/(a.length-1);let left=X;
+   for(const w of a){portadas[hoja]+=txt(w,left,pos,10);left+=ancho(w+' ',10)+extra;}
+  }else{
+   portadas[hoja]+=txt(l,X,pos,10);
+   if(p){const label=String(p+portadas.length);portadas[hoja]+=txt(label,X+W-ancho(label,10),pos,10);
+    portadas[hoja]+='q .55 .7 .73 RG .3 w [1 2] 0 d '+num(X+ancho(l,10)+4)+' '+pos+' m 533 '+pos+' l S Q\n';}
+  }
+ }
+ const paginas=[...portadas,...cuerpo],ids=[];
+ const recursos='<< /Font << /F '+ref(font)+' >> /XObject << '+[...imgs.values()].map(im=>'/I'+im.id+' '+ref(im.id)).join(' ')+' >> >>';
+ const firma=add(null),campo=add(null);
+ paginas.forEach((s,i)=>{
+  const contenido=add(flujo(enc(cab+s+txt('Página '+(i+1)+' de '+paginas.length,473,29,10))));
+  ids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources '+recursos+' /Contents '+ref(contenido)+(i?'':' /Annots ['+ref(campo)+']')+' >>'));
+ });
+ obj[1]='<< /Type /Catalog /Pages 2 0 R /AcroForm << /SigFlags 3 /Fields ['+ref(campo)+'] >> >>';
+ obj[2]='<< /Type /Pages /Count '+ids.length+' /Kids ['+ids.map(ref).join(' ')+'] >>';
+ obj[campo]='<< /Type /Annot /Subtype /Widget /FT /Sig /T (FirmaTecnica) /Rect [0 0 0 0] /F 132 /P '+ref(ids[0])+' /V '+ref(firma)+' >>';
+ const hueco='0'.repeat(65536),marca='['+' '.repeat(60)+']';
+ obj[firma]='<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /M (D:'+fecha.slice(0,19).replace(/\D/g,'')+'Z) /ByteRange '+marca+' /Contents <'+hueco+'> >>';
+ const partes=[enc('%PDF-1.7\n%âãÏÓ\n')],offsets=[];let total=partes[0].length;
+ for(let i=1;i<obj.length;i++){
+  offsets.push(total);const b=unir(i+' 0 obj\n',obj[i],'\nendobj\n');partes.push(b);total+=b.length;
+ }
+ partes.push(enc('xref\n0 '+obj.length+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+total+'\n%%EOF\n'));
+ const pdf=unir(...partes),idx=offsets[firma-1],s=new TextDecoder().decode(pdf.subarray(idx,idx+300)),l=idx+s.indexOf('/Contents <')+10,r=l+hueco.length+2;
+ pdf.set(enc(('0 '+l+' '+r+' '+(pdf.length-r)).padEnd(60)),idx+s.indexOf(marca)+1);
+ return {pdf,contenido:unir(pdf.subarray(0,l),pdf.subarray(r)),sellar(cms){
+  if(!cms.length||cms.length>32768)throw Error('Tamaño de firma no admitido.');
+  const out=pdf.slice();out.set(enc(hex(cms)),l+1);return out;
+ }};
+}

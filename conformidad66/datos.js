@@ -1,7 +1,7 @@
 import {leer,guardar,claveConsultora} from '../profesionales/datos.js?v=16';
 import {base64,bin,huella,version} from './motor.js';
-import {pedir} from './acceso.js?v=68';
-import {generar,guardarCaja,firmarLocal,validarLocal} from './caja.js?v=68';
+import {pedir} from './acceso.js?v=72';
+import {generar,guardarCaja,firmarLocal,validarLocal} from './caja.js?v=72';
 import {verificar} from './verificar.js';
 
 export function tecnico(){

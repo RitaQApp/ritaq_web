@@ -1,9 +1,10 @@
-import {panelPDF} from './pdf.js?v=68';
+import {bandeja} from './bandeja.js?v=72';
+import {panelPDF} from './pdf.js?v=72';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
-import {pedir,abrirConClic} from './acceso.js?v=70';
+import {pedir,abrirConClic} from './acceso.js?v=72';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=70';
-import {lector} from '../usuarios/lectura.js?v=66';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=72';
+import {lector} from '../usuarios/lectura.js?v=72';
 
 const host=document.getElementById('revisiones64');
 const titulo=d=>[d.codigo,d.titulo].filter(Boolean).join(' · ');
@@ -49,7 +50,7 @@ if(host&&tecnico()){
     if(actualizar&&!trabajando){actualizar=false;await buscar(true);}
    });
    registro.append(botonAlta,mensaje,el('p','Para el alta y la renovación utiliza AutoFirma en el equipo que tiene el certificado. Después podrás aprobar datos desde el navegador con tu frase de firma.'));
-   registro.append(panelPDF(ident));
+   registro.append(bandeja(),panelPDF(ident));
 
  }
 

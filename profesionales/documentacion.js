@@ -1,4 +1,5 @@
-import {autoproteccion} from './planes.js?v=58';
+import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=72';
+import {autoproteccion} from './planes.js?v=72';
 import {maestro as catalogoHER} from '../herramientas/datos.js';
 import {editarEvaluacion} from '../herramientas/profesional.js';
 import {anexar} from '../herramientas/seleccion.js';
@@ -14,10 +15,24 @@ export async function documentacion(area,c,id,volver){
  const ruta='07_DOCUMENTACION_'+claveConsultora(id)+'_'+claveConsultora(String(c.codigo))+'.json';
  const seleccion={id:null};
  let vinculados=new Set(),autHer=null;
- let datos={elementos:[]},rev, busy=false; const status=el('p');status.setAttribute('role','status');const body=el('div');const back=boton('VOLVER AL SISTEMA',volver);area.replaceChildren(el('h3','Información Documentada — '+c.nombre),back,status,body);
+ let original={elementos:[]},propuesta,datos={elementos:[]},rev, busy=false; const status=el('p');status.setAttribute('role','status');const body=el('div');const back=boton('VOLVER AL SISTEMA',volver);area.replaceChildren(el('h3','Información Documentada — '+c.nombre),back,status,body);
  async function task(fn){if(busy)return;busy=true;area.inert=true;status.textContent='';try{await fn();}catch(e){status.textContent=e.message;status.scrollIntoView?.({block:'nearest'});}finally{busy=false;area.inert=false;}}
- async function persistir(next){rev=await guardar(ruta,next,rev);datos=next;status.textContent='Grabado en Dropbox.';}
- async function save(elementos){await persistir({...datos,elementos});}
+ async function persistir(next){
+   const registro={instalaciones:next.instalaciones};
+   const nueva=await guardar(propuestas(ruta),registro,propuesta.rev);
+   propuesta={datos:registro,rev:nueva};
+   datos={...original,instalaciones:registro.instalaciones};
+   try{
+     const r=await sincronizar(ruta,id);
+     status.textContent=r.lista.length?'Guardado en Dropbox. Hay contenidos pendientes de conformidad.':'Guardado en Dropbox. Visor actualizado.';
+   }catch(e){status.textContent='Guardado en Dropbox. Publicación pendiente. '+e.message;}
+
+ }
+ async function save(elementos){
+   const nuevoRegistro={...original,elementos};
+   rev=await guardar(ruta,nuevoRegistro,rev);
+   original=nuevoRegistro;datos={...datos,elementos};status.textContent='Grabado en Dropbox.';
+ }
  function render(focus){body.replaceChildren();familias.forEach((name,i)=>{const family=String(i+1).padStart(2,'0');if(family==='09'){
     body.append(autoproteccion({autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver:()=>render('09'),abierto:focus==='09'}));
     return;
@@ -35,6 +50,12 @@ export async function documentacion(area,c,id,volver){
    await plan.grabar(doc);
  }else await save(existing?datos.elementos.map(x=>x.id===doc.id?doc:x):[...datos.elementos,doc]);render(doc.family);})));}
  await task(async()=>{try{const r=await leer(ruta);if(!r.rev||!Array.isArray(r.datos.elementos))throw Error('Maestro de documentación inválido.');datos=r.datos;rev=r.rev;}catch(e){if(!e.ausente)throw e;}
+ original=datos;
+ propuesta=await opcional(propuestas(ruta),null);
+ if(propuesta.datos){
+  if(!Array.isArray(propuesta.datos.instalaciones))throw Error('Registro de propuestas inválido.');
+  datos={...original,instalaciones:propuesta.datos.instalaciones};
+ }
  try{
    const vs=(await catalogoHER()).datos.vinculos;
    vinculados=new Set(vs.map(v=>v.elemento));

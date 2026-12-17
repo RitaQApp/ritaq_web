@@ -83,7 +83,7 @@ export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir){
     salida.replaceChildren();
     const centro=centros.find(c=>c.id===s.value);
     if(!centro||!s.value)return;
-    const cab=el('div',nombre(centro));cab.className='centro';salida.append(cab);
+    const cab=el('div',nombre(centro)+' · Última conformidad de datos del '+centro.conformidad.fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+centro.conformidad.id.slice(0,16));cab.className='centro';salida.append(cab);
     const docs=centro.plan?.elementos;
     if(!Array.isArray(docs)||!docs.length){salida.append(el('p','Esta instalación todavía no tiene contenido asignado.'));return;}
     const vista=el('div'),estado=el('p'),acciones=el('div');
