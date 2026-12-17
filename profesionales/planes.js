@@ -2,7 +2,7 @@ import {el,boton} from './datos.js?v=16';
 import {listar,leer} from '../sistemas/documentacion/editor/almacenamiento.js?v=49';
 import {nuevo} from '../sistemas/documentacion/editor/datos.js?v=20261207-1919';
 import {maestro,disponibles} from '../herramientas/datos.js';
-import {selector,tabla,nueva} from '../herramientas/interfaz.js';
+import {selector,tabla} from '../herramientas/interfaz.js';
 import {introduccion,resultados,validar,regla} from '../herramientas/motor.js';
 
 const sistema='Autoprotección',her='HER-001',uid=()=>crypto.randomUUID();
@@ -60,19 +60,15 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
      const lab=el('label',l),campo=el('input');campo.value=x[k]||'';
      campo.oninput=()=>x[k]=campo.value.trim();lab.append(campo);panel.append(lab);
    }
-   const direccion=el('input');direccion.value=x.nombreDireccion||'';direccion.maxLength=100;
-   const quien=el('label','Nombre y apellidos de la persona que ejerce la Dirección (opcional)');
-   quien.append(direccion);panel.append(quien);
    panel.append(linea(guardado('Guardar instalación',async()=>{
      if(!x.nombre||!x.codigo)throw Error('Indica el código y el nombre de la instalación.');
      if(centros.some(y=>y.id!==x.id&&y.codigo.toUpperCase()===x.codigo.toUpperCase()))throw Error('Ese código ya existe para este cliente.');
-     x.nombreDireccion=direccion.value.trim();
      await actualizar(x);
    }),boton('Cancelar',volver)));
  }
  const sel=selector('Selecciona una instalación',centros.map(x=>[x.id,nombre(x)]),seleccion.id,v=>{seleccion.id=v;volver();});
  const barra=linea(crece(sel),boton('+ Nueva instalación',()=>ficha()));
- panel.append(barra,el('small','Área de propuestas. Usuarios solo verá la última revisión aprobada por el técnico de prevención.'));
+ panel.append(barra);
  if(!centro){panel.append(el('p',centros.length?'Elige la instalación cuyo plan quieres preparar.':'Da de alta la primera instalación para preparar su plan.'));return d;}
  barra.append(boton('Editar instalación',()=>ficha(centro)));
  const antiguos=datos.elementos.filter(x=>x.family==='09');
@@ -137,7 +133,7 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
  async function herramientas(x){
    const v=await vinculo(x);
    pantalla('Herramientas · '+titulo(x));
-   panel.append(linea(crece(el('span','HER-001 · Evaluación de riesgos · '+v.filas.length+' riesgos en catálogo · Selección individual y riesgos propios')),
+   panel.append(linea(crece(el('span','HER-001 · Evaluación de riesgos · '+v.filas.length+' riesgos genéricos')),
      guardado('Asignar HER-001',async()=>{
        await vinculo(x);
        await reemplazar({...x,herramientas:[...new Set([...(x.herramientas||[]),her])]});
@@ -146,68 +142,31 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
  async function evaluar(x){
    const v=await vinculo(x),filas=structuredClone(evaluacion(x)?.filas||[]);
    pantalla('HER-001 · '+titulo(x));
-   const lista=el('details'),contenido=el('div'),estado=el('strong'),resumen=el('summary');
-   const filtro=el('input'),catalogo=el('div'),cuenta=el('small');
-   filtro.type='search';filtro.placeholder='Buscar por riesgo o descripción';
-   filtro.setAttribute('aria-label',filtro.placeholder);
-   catalogo.style.cssText='max-height:34vh;overflow:auto;overscroll-behavior:contain';
+   const lista=el('details'),contenido=el('div');
    lista.open=!filas.length;
-   lista.append(resumen,filtro,cuenta,catalogo);
-   const propio=accion('+ Riesgo propio',()=>{
-     filas.push(nueva());
-     lista.open=false;pintar();
-     contenido.querySelector('tbody tr:last-child textarea')?.focus();
-   });
-   panel.append(el('small',regla),el('p','Añade solo los riesgos aplicables a esta instalación. Puedes crear riesgos propios aunque no elijas ninguno del catálogo.'),
-     linea(crece(estado),propio),lista,el('h4','Riesgos de esta instalación'),contenido);
-   const normalizar=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-   const entradas=v.filas.map(f=>{
-     const texto=[f.nombre,f.descripcion].filter(Boolean).join(' — ');
-     const b=boton('Añadir',()=>{
-       if(b.disabled)return;
-       filas.push({...structuredClone(f),origen:f.id,id:uid()});
-       pintar();
-     });
-     b.setAttribute('aria-label','Añadir '+f.nombre);
-     const row=linea(crece(el('span',texto)),el('small',f.ig&&f.ip?'Ig '+f.ig+' × Ip '+f.ip:'Sin valorar'),b);
-     catalogo.append(row);
-     return {row,b,f,texto:normalizar(texto)};
-   });
-   function buscar(){
-     const q=normalizar(filtro.value||'');let n=0;
-     for(const e of entradas){e.row.hidden=!e.texto.includes(q);if(!e.row.hidden)n++;}
-     cuenta.textContent=n?'Resultados · '+n:'Sin coincidencias. Puedes añadir un riesgo propio.';
-   }
-   filtro.oninput=buscar;buscar();
-   function actualizarLista(){
-     const ids=new Set(filas.map(f=>f.origen).filter(Boolean));
-     for(const {b,f} of entradas){
-       b.disabled=ids.has(f.id);
-       b.textContent=b.disabled?'Añadido':'Añadir';
-       b.setAttribute('aria-label',b.textContent+' · '+f.nombre);
-     }
-     resumen.textContent='Catálogo HER-001 · '+entradas.length+' riesgos disponibles';
-     const propios=filas.filter(f=>!f.origen).length;
-     estado.textContent='Del catálogo · '+(filas.length-propios)+'  |  Propios · '+propios;
-   }
+   lista.append(el('summary','Seleccionar riesgos genéricos · '+v.filas.length));
+   panel.append(el('small',regla),el('p','Revisa Ig e Ip para esta instalación antes de guardar.'),lista,contenido);
    function pintar(){
-     actualizarLista();contenido.replaceChildren();
-     if(!filas.length){contenido.append(el('small','Todavía no has añadido riesgos.'));return;}
-     tabla(contenido,filas,actualizarLista);
-     // El alta propia está siempre visible junto al contador.
-     for(const b of contenido.querySelectorAll(':scope > button'))b.hidden=true;
+     lista.replaceChildren(lista.children[0]);contenido.replaceChildren();
+     const opciones=[],disponiblesLista=[];
+     for(const f of v.filas){
+       const check=marca(lista,[f.nombre,f.descripcion,f.ig&&f.ip?'Ig '+f.ig+' × Ip '+f.ip:''].filter(Boolean).join(' — '));
+       check.disabled=!!f.id&&filas.some(y=>y.origen===f.id);
+       disponiblesLista.push({f,check});if(!check.disabled)opciones.push({f,check});
+     }
+     lista.append(linea(boton('Seleccionar todos',()=>opciones.forEach(o=>o.check.checked=true)),accion('Añadir seleccionados',()=>{
+       for(const {f,check} of disponiblesLista)if(!check.disabled&&check.checked)filas.push({...structuredClone(f),origen:f.id,id:uid()});
+       lista.open=false;pintar();
+     })));
+     tabla(contenido,filas,()=>{for(const {f,check} of disponiblesLista)check.disabled=!!f.id&&filas.some(y=>y.origen===f.id);});
    }
    pintar();
    panel.append(linea(guardado('Guardar evaluación',async()=>{
-     if(filas.length)validar(filas);
-     else if(!evaluacion(x))throw Error('Añade un riesgo del catálogo o uno propio.');
-     else if(!confirm('¿Dejar esta instalación sin riesgos evaluados en este elemento? HER-001 seguirá asignada.'))return;
-     await vinculo(x);
+     validar(filas);await vinculo(x);
      const evaluaciones=(x.evaluaciones||[]).filter(e=>e.herramienta!==her||e.sistema!==sistema);
-     if(filas.length)evaluaciones.push({herramienta:her,elemento:v.elemento,sistema,filas,fecha:new Date().toISOString()});
+     evaluaciones.push({herramienta:her,elemento:v.elemento,sistema,filas,fecha:new Date().toISOString()});
      await reemplazar({...x,evaluaciones});
    })));
-
  }
  for(const x of [...docs].sort(orden)){
    const t=crece(el('div'));t.append(el('strong',titulo(x)));

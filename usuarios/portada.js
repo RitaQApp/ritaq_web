@@ -1,5 +1,5 @@
 import catalogo from '../sistemas/menu.js';
-import {mostrarDocumentacion} from './documentacion.js?v=66';
+import {mostrarDocumentacion} from './documentacion.js?v=61';
 const $=id=>document.getElementById(id);
 const abrir=(titulo,detalle,acceso=false)=>{document.getElementById('panelComunicaciones')?.remove();document.getElementById('documentacionCliente')?.remove();$('portada').hidden=true;$('visor').hidden=false;$('contenido').textContent=titulo;$('detalle').textContent=detalle;$('cambiar').hidden=!acceso;};
 export function mostrarPortada(cliente,actor,gestion,co){
