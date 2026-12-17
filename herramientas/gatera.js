@@ -66,7 +66,7 @@ export function desplegable(){
       try{
         await grabar(r);pendiente=false;rotulo();estado.textContent='HER-001 guardada en Dropbox.';
         if(window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'&&r.datos.vinculos.some(v=>v.sistema==='Autoprotección')){
-         try{const m=await import('../conformidad66/datos.js?v=73');estado.textContent=await m.firmarOrigen(r.datos,true);}
+         try{const m=await import('../conformidad66/datos.js?v=75');estado.textContent=await m.firmarOrigen(r.datos,true);}
          catch(e){estado.textContent='Guardada. No se ha confirmado la firma de riesgos. '+e.message;}
         }
       }catch(e){estado.textContent=e.message;}

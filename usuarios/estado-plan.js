@@ -7,9 +7,9 @@ export function ordenPlan(centro){
 function hayContenido(x){
  return x.children?.some(b=>b.tipo==='texto'&&b.texto?.trim()||b.tipo==='tabla'&&b.filas?.length||b.tipo==='imagen'&&b.imagen||hayContenido(b));
 }
-export async function comprobarPlan(centro,id){
+export async function comprobarPlan(centro,id,datos){
  try{
-   const [catalogo,her]=await Promise.all([indice(),maestro()]);
+   const [catalogo,her]=await (datos||Promise.all([indice(),maestro()]));
    const obligatorios=catalogo.filter(x=>x.family==='09'&&(x.clasificacion?.disponibilidad==='GENERAL'||
      x.clasificacion?.disponibilidad==='EXCLUSIVO'&&x.clasificacion.consultoras?.includes(id)));
    if(!obligatorios.length)return 'No se ha podido confirmar la composición del plan.';

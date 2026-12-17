@@ -1,7 +1,7 @@
 import {leer,guardar,claveConsultora} from '../profesionales/datos.js?v=16';
 import {base64,bin,huella,version} from './motor.js';
-import {pedir} from './acceso.js?v=72';
-import {generar,guardarCaja,firmarLocal,validarLocal} from './caja.js?v=72';
+import {pedir} from './acceso.js?v=75';
+import {firmarLocal,validarLocal} from './caja.js?v=72';
 import {verificar} from './verificar.js';
 
 export function tecnico(){
@@ -26,22 +26,9 @@ export async function borradores(ruta){
  return xs;
 }
 const archivoALS='09_TSPRL_ALS.json';
-const reto='RitaQ · Vinculación del certificado para la conformidad de datos de Autoprotección · ALS';
-const alcance='Autorizo la clave pública adjunta exclusivamente para aprobar datos de Autoprotección en RitaQ y acreditar la continuidad de mi cuenta al renovar. No autoriza la firma de PDF.';
-const continuidad=a=>bytes({accion:'Renovación RitaQ ALS',reto:a.reto,certificado:a.certificado});
-async function personal(d){
- const b=bytes(d);
- const firma=await new Promise((ok,fail)=>{
-   const timer=setTimeout(()=>fail(Error('AutoFirma no respondió. Comprueba si hay una ventana detrás del navegador y vuelve a intentarlo.')),120000);
-   const salir=e=>{clearTimeout(timer);fail(e);};
-   try{
-    window.AutoScript.sign(base64(b),'SHA256withRSA','CAdES','mode=explicit',
-      s=>{clearTimeout(timer);try{ok(s.replace(/-/g,'+').replace(/_/g,'/'));}catch(e){fail(e);}},
-      (tipo,msg)=>salir(Error('AutoFirma no completó la firma. '+String(msg||tipo||'Operación cancelada.').slice(0,200))));
-   }catch(e){salir(e);}
- });
- return {firma,certificado:await verificar(bin(atob(firma)),b,true)};
-}
+export const reto='RitaQ · Vinculación del certificado para la conformidad de datos de Autoprotección · ALS';
+export const alcance='Autorizo la clave pública adjunta exclusivamente para aprobar datos de Autoprotección en RitaQ y acreditar la continuidad de mi cuenta al renovar. No autoriza la firma de PDF.';
+export const continuidad=a=>bytes({accion:'Renovación RitaQ ALS',reto:a.reto,certificado:a.certificado});
 export async function identidad(){
  const {datos:a,rev}=await opcional(archivoALS,null);
  if(!a)return null;
@@ -57,51 +44,23 @@ export async function identidad(){
    previo.hasta=Math.min(previo.fin,Date.parse(r.fecha));
   }
   previo={...info,nombre:r.nombre,certificado:x.certificado,publica:r.publica,id:r.id,desde:Date.parse(r.fecha),hasta:info.fin};
+  // Permite que un certificado histórico sin clave de aprobación se habilite una sola vez,
+  // sin reescribir ni invalidar sus aprobaciones anteriores.
+  if(x.habilitacion){
+   const h=x.habilitacion,d=h.reto,fecha=Date.parse(d?.fecha);
+   if(r.publica||d?.accion!==reto||d.alcance!==alcance||d.nombre!==r.nombre||d.anterior!==x.certificado||
+      !d.publica||!d.id||!Number.isFinite(fecha)||fecha<previo.desde||fecha>info.fin||
+      await verificar(bin(atob(h.firma)),bytes(d))!==x.certificado)throw Error('Habilitación de ALS incorrecta.');
+   Object.assign(previo,{publica:d.publica,id:d.id,desdeLocal:fecha});
+  }
   historial.set(x.certificado,previo);
  }
  return {...previo,historial,rev,lista};
 }
-export async function vincular(nombre,secreto,prev,op={}){
- if(!tecnico()||!nombre?.trim()||nombre.trim().length>95||!window.isSecureContext)throw Error('Acceso reservado a ALS por HTTPS.');
- const anterior=Object.hasOwn(op,'ident')?op.ident:await identidad(),id=crypto.randomUUID();
- const progreso=op.progreso||(()=>{});
- progreso('Preparando la clave de RitaQ…');
- if(anterior?.publica&&!prev)throw Error('Introduce tu frase anterior.');
- const par=secreto?await generar(id,secreto):null;
- const solicitud={accion:reto,nombre:anterior?.nombre||nombre.trim(),fecha:new Date().toISOString(),id,anterior:anterior?.certificado||null};
- if(par)Object.assign(solicitud,{publica:par.publica,alcance});
- const iniciar=()=>{
-   if(!tecnico())throw Error('Sesión finalizada.');
-   progreso('Solicitud enviada a AutoFirma. Comprueba si el navegador pide permiso para abrirla.');
-   return personal(solicitud);
- };
- progreso('Listo para abrir AutoFirma.');
- const nuevo={reto:solicitud,...await (op.abrir?op.abrir(iniciar):iniciar())};
- progreso('AutoFirma ha respondido. Comprobando el certificado…');
- const info={};
- await verificar(bin(atob(nuevo.firma)),bytes(solicitud),true,info);
- if(anterior?.historial.has(nuevo.certificado))throw Error('Selecciona el certificado nuevo. Este ya está registrado.');
- if(anterior&&anterior.sujeto!==info.sujeto)throw Error('El titular no coincide con el anterior.');
- if(anterior?.publica){
-   progreso("Comprobando la clave anterior en Dropbox…");
-   nuevo.prueba=await firmarLocal(anterior.id,prev,continuidad(nuevo));
-   await validarLocal(anterior.publica,nuevo.prueba,continuidad(nuevo));
- }
- if(!tecnico()||!confirm('¿Activar el certificado de '+solicitud.nombre+' hasta el '+new Date(info.fin).toLocaleDateString('es-ES')+'? Comprueba la huella SHA-256.\n'+nuevo.certificado))throw Error('Operación cancelada.');
- if(par){
-  progreso("Guardando y verificando la clave cifrada en Dropbox…");
-  await guardarCaja(id,par.caja);
-  await validarLocal(par.publica,await firmarLocal(id,secreto,bytes(solicitud)),bytes(solicitud));
- }
- if(!tecnico())throw Error('Sesión finalizada.');
- const historial=(anterior?.lista||[]).map(({historial,...x})=>x);
- progreso("Registrando el certificado en Dropbox…");
- await guardar(archivoALS,{...nuevo,historial},anterior?.rev);
-}
 async function firmar(d){
  const a=await identidad();
  if(!tecnico()||!a||Date.now()>a.fin)throw Error('Renueva el certificado antes de firmar.');
- if(!a.publica)return personal(d);
+ if(!a.publica)throw Error('Falta vincular la clave de aprobación de RitaQ con el certificado activo.');
  const {secreto}=await pedir();
  const valor=await firmarLocal(a.id,secreto,bytes(d));
  await validarLocal(a.publica,valor,bytes(d));
@@ -112,24 +71,12 @@ async function comprobarFirma(ident,certificado,firma,d){
  const a=ident?.historial.get(certificado),fecha=Date.parse(d.fecha);
  if(!a||!Number.isFinite(fecha)||fecha<a.inicio||fecha>a.hasta||fecha<a.desde)return false;
  if(typeof firma==='string')return await verificar(bin(atob(firma)),bytes(d))===certificado;
- if(!a.publica||firma.tipo!=='RitaQ-ALS-1')return false;
+ if(!a.publica||firma.tipo!=='RitaQ-ALS-1'||(a.desdeLocal&&fecha<a.desdeLocal))return false;
  await validarLocal(a.publica,firma.valor,bytes(d));return true;
 }
-let carga;
-export function prepararAutoFirma(){
- if(!tecnico())throw Error('Se requiere el acceso del técnico de prevención.');
- if(!window.isSecureContext||!window.WebSocket||/Android|iPhone|iPad|iPod/.test(navigator.userAgent))throw Error('Abre la Gatera en un ordenador con AutoFirma y conexión HTTPS.');
- if(!carga)carga=new Promise((ok,fail)=>{
-   const s=document.createElement('script');s.src=new URL('autoscript.js',import.meta.url);
-   const tiempo=setTimeout(()=>{s.remove();s.onload=s.onerror=null;carga=null;fail(Error('AutoFirma no se ha cargado. Vuelve a intentarlo.'));},15000);
-   s.onload=()=>{clearTimeout(tiempo);try{const a=window.AutoScript;a.setForceWSMode(false);a.cargarAppAfirma();a.setStickySignatory(false);ok();}catch(e){carga=null;fail(e);}};
-   s.onerror=()=>{clearTimeout(tiempo);carga=null;fail(Error('No se ha podido cargar AutoFirma.'));};document.head.append(s);
- });
- return carga;
-}
 import {listar,leer as documento} from '../sistemas/documentacion/editor/almacenamiento.js?v=49';
-import {maestro} from '../herramientas/datos.js';
-import {comprobarPlan} from '../usuarios/estado-plan.js?v=60';
+import {indice,maestro} from '../herramientas/datos.js';
+import {comprobarPlan} from '../usuarios/estado-plan.js?v=75';
 const globales='09_MAESTROS_AUT_FIRMAS.json';
 const accion='Declaro conformes los contenidos técnicos identificados por sus huellas. Se excluyen los datos identificativos de la organización.';
 const hash=o=>huella(limpiar(o));
@@ -161,8 +108,7 @@ async function registro(firmas,ident,global){
  return mapa;
 }
 async function base(){
- const ident=await identidad();
- const archivo=await opcional(globales,{firmas:[]});
+ const [ident,archivo]=await Promise.all([identidad(),opcional(globales,{firmas:[]})]);
  const comunes=await registro(archivo.datos.firmas,ident,true);
  return {ident,archivo,comunes};
 }
@@ -205,9 +151,10 @@ export async function vigentes(ruta){
  }
  return result;
 }
-export async function sincronizar(ruta,co,b=null){
+export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  b=b||await base();
- const a=await archivoCliente(ruta,b),xs=await borradores(ruta);
+ const [a,xs]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
+ signal?.throwIfAborted();
  const lista=[],registros=[];
  let espera=false;
  for(const x of xs){
@@ -219,13 +166,16 @@ export async function sincronizar(ruta,co,b=null){
      if(r.cambios.length)lista.push({...r,anterior:previo?.instalacion});
      espera||=r.espera;
    }else{
-     const informe=await comprobarPlan(x,co);
+     signal?.throwIfAborted();
+     if(lecturas)lecturas.catalogo??=Promise.all([indice(),maestro()]);
+     const informe=await comprobarPlan(x,co,lecturas?.catalogo);
      if(informe.startsWith('No se ha podido'))throw Error(informe);
      registros.push({instalacion:x,parcial:!!informe});
    }
  }
  if(await hash(registros)!==await hash(a.datos.registros)){
    if(await hash(xs)!==await hash(await borradores(ruta)))throw Error('Han cambiado las propuestas. Actualiza la bandeja.');
+   signal?.throwIfAborted();
    await guardar(publicadas(ruta),{...a.datos,registros},a.rev);
  }
  return {lista,espera};
@@ -268,7 +218,7 @@ export async function firmarOrigen(origen,herramienta){
  if(!g.ident)throw Error('Incorpora primero tu certificado.');
  try{
  if(!confirm(herramienta?'¿Firmar ahora la conformidad de los riesgos de Autoprotección nuevos o modificados ('+cambios.length+')?':'¿Firmar la conformidad de este elemento para todas las instalaciones?'))return 'Guardado sin aprobar. La nueva versión queda pendiente.';
- if(!g.ident.publica)await prepararAutoFirma();
+
  await aprobar({...g,cambios,origenGuardado:true},g.ident);
  const b=await base();
  if(cambios.some(i=>!b.comunes.has('Gatera:'+i.clave)))throw Error('No se pudo verificar el registro de conformidad.');

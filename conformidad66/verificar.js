@@ -14,7 +14,7 @@ export async function verificar(cms,contenido,alta=false,info={}){
  const raiz=leer(0,cms.length);exigir(raiz.fin===cms.length&&raiz.tag===48);
  const [oid,env]=raiz.hijos();exigir(hex(oid.valor)==='2a864886f70d010702');
  const sd=env.hijos()[0].hijos();
- exigir(sd[2].hijos().length===1,'AutoFirma ha devuelto contenido adjunto. Por seguridad no se guardará.');
+ exigir(sd[2].hijos().length===1,'La firma histórica contiene datos adjuntos no admitidos.');
  const infos=sd.at(-1).hijos();exigir(infos.length===1&&sd[3].tag===160);
  const si=infos[0].hijos(),attrs=si[3];
  exigir(attrs.tag===160&&si[5].tag===4&&hex(si[2].hijos()[0].valor)==='608648016503040201');

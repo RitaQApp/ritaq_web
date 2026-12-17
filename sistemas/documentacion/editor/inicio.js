@@ -70,7 +70,7 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  }else if(tab===1)estructura(panel,doc,()=>{dirty=true;paint();});else vista(panel,doc);panel.oninput=()=>dirty=true;
  btn(host,'GRABAR BORRADOR',()=>task(async()=>{await grabarBorrador({...doc,originalDefinitivo:original});dirty=false;status.textContent='Borrador grabado en Dropbox.';}));
  function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
- try{const m=await import('../../../conformidad66/datos.js?v=73');message=await m.firmarOrigen(target,false);}
+ try{const m=await import('../../../conformidad66/datos.js?v=75');message=await m.firmarOrigen(target,false);}
  catch(e){message='Guardado. No se ha confirmado la firma del elemento. '+e.message;}
  }mode='finals';});}
  function finish(copy){save(copy).then(()=>{if(mode==='finals')paint();});}

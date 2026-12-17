@@ -1,4 +1,4 @@
-import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=72';
+import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=75';
 import {autoproteccion} from './planes.js?v=72';
 import {maestro as catalogoHER} from '../herramientas/datos.js';
 import {editarEvaluacion} from '../herramientas/profesional.js';

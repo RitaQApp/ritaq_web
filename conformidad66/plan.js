@@ -1,5 +1,5 @@
 import {ttf,tipos} from './fuente.js';
-import {bin,hex} from './motor.js';
+import {bin} from './motor.js';
 import {evaluar,resultados} from '../herramientas/motor.js';
 const enc=s=>new TextEncoder().encode(s);
 function unir(...xs){
@@ -46,7 +46,8 @@ function fuente(add){
 }
 const W=490,X=70;
 const limpiar=s=>String(s||'').trim().replace(/^AUT-\d+\s*[.·:\-–—]*\s*/i,'').replace(/^(?:cap[ií]tulo\s+|apartado\s+)?\d+(?:\.\d+)*(?:\.\s*[-–—]?|[):–—-])\s+(?=\S)/i,'').replace(/^\d+(?:\.\d+)+\s+(?=\S)/,'');
-export async function plan(c,x,docs,dir,fecha,imagen){
+export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
+ if(!['firmado','pendiente','error'].includes(estado))throw Error('Estado de firma incorrecto.');
  const obj=[null,null,null],add=b=>obj.push(b)-1,font=fuente(add);
  const imgs=new Map();
  async function foto(src){
@@ -133,11 +134,11 @@ export async function plan(c,x,docs,dir,fecha,imagen){
  }
  if(parcial)aviso('EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Recoge solo parte del contenido de esta instalación y no sustituye al plan completo.',red,'1 .95 .95');
  aviso('COPIA NO CONTROLADA. Este documento corresponde a la revisión indicada. Una copia descargada no se actualiza al cambiar los datos. Esta indicación no implica que sea un borrador ni que carezca de validez. Consulta en RitaQ la versión vigente.',ini,'.95 .98 1');
- aviso('Versión preparada el '+fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+x.conformidad.id.slice(0,16)+' · La firma se comprueba en el lector de PDF.',teal,'.94 .98 .98');
+ aviso('Versión preparada el '+fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+x.conformidad.id.slice(0,16)+' · '+(estado==='firmado'?'La firma se comprueba en el lector de PDF.':estado==='pendiente'?'Documento pendiente de firma electrónica.':'No se ha podido completar la firma electrónica.'),teal,'.94 .98 .98');
  function lateral(cargo,persona,y){
   portada+=rect(21,y,34,302,red)+txt(cargo,34,y+8,9,red,true)+txt(persona,47,y+8,Math.min(10,Math.floor(2840/Math.max(1,ancho(persona,10)))),red,true);
  }
- lateral('FIRMADO ELECTRÓNICAMENTE · TÉCNICO DE PREVENCIÓN',x.conformidad.tecnico,425);
+ lateral(({firmado:'FIRMADO ELECTRÓNICAMENTE',pendiente:'PENDIENTE DE FIRMA',error:'ERROR DE FIRMA'})[estado]+' · TÉCNICO DE PREVENCIÓN',x.conformidad.tecnico,425);
  if(dir)lateral('ESPACIO PARA FIRMA · DIRECCIÓN',dir,110);
  const portadas=[portada+txt('Índice',X,pos-22,16,teal)];pos-=34;
  if(!indice.length)indice.push({s:'Contenido seleccionado',p:1});
@@ -162,25 +163,16 @@ export async function plan(c,x,docs,dir,fecha,imagen){
  }
  const paginas=[...portadas,...cuerpo],ids=[];
  const recursos='<< /Font << /F '+ref(font)+' >> /XObject << '+[...imgs.values()].map(im=>'/I'+im.id+' '+ref(im.id)).join(' ')+' >> >>';
- const firma=add(null),campo=add(null);
  paginas.forEach((s,i)=>{
   const contenido=add(flujo(enc(cab+s+txt('Página '+(i+1)+' de '+paginas.length,473,29,10))));
-  ids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources '+recursos+' /Contents '+ref(contenido)+(i?'':' /Annots ['+ref(campo)+']')+' >>'));
+  ids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources '+recursos+' /Contents '+ref(contenido)+' >>'));
  });
- obj[1]='<< /Type /Catalog /Pages 2 0 R /AcroForm << /SigFlags 3 /Fields ['+ref(campo)+'] >> >>';
+ obj[1]='<< /Type /Catalog /Pages 2 0 R >>';
  obj[2]='<< /Type /Pages /Count '+ids.length+' /Kids ['+ids.map(ref).join(' ')+'] >>';
- obj[campo]='<< /Type /Annot /Subtype /Widget /FT /Sig /T (FirmaTecnica) /Rect [0 0 0 0] /F 132 /P '+ref(ids[0])+' /V '+ref(firma)+' >>';
- const hueco='0'.repeat(65536),marca='['+' '.repeat(60)+']';
- obj[firma]='<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /M (D:'+fecha.slice(0,19).replace(/\D/g,'')+'Z) /ByteRange '+marca+' /Contents <'+hueco+'> >>';
  const partes=[enc('%PDF-1.7\n%âãÏÓ\n')],offsets=[];let total=partes[0].length;
  for(let i=1;i<obj.length;i++){
   offsets.push(total);const b=unir(i+' 0 obj\n',obj[i],'\nendobj\n');partes.push(b);total+=b.length;
  }
  partes.push(enc('xref\n0 '+obj.length+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+total+'\n%%EOF\n'));
- const pdf=unir(...partes),idx=offsets[firma-1],s=new TextDecoder().decode(pdf.subarray(idx,idx+300)),l=idx+s.indexOf('/Contents <')+10,r=l+hueco.length+2;
- pdf.set(enc(('0 '+l+' '+r+' '+(pdf.length-r)).padEnd(60)),idx+s.indexOf(marca)+1);
- return {pdf,contenido:unir(pdf.subarray(0,l),pdf.subarray(r)),sellar(cms){
-  if(!cms.length||cms.length>32768)throw Error('Tamaño de firma no admitido.');
-  const out=pdf.slice();out.set(enc(hex(cms)),l+1);return out;
- }};
+ return unir(...partes);
 }

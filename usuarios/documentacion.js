@@ -1,16 +1,16 @@
-import {emitirFirmado,panelFirmados,conLimite} from '../conformidad66/emision.js?v=73';
-import {vigentes} from '../conformidad66/datos.js?v=73';
+import {emitirFirmado,conLimite} from '../conformidad66/emision.js?v=75';
+import {vigentes} from '../conformidad66/datos.js?v=75';
 import {ordenPlan} from './estado-plan.js?v=60';
-import {imprimir} from './impresion.js?v=72';
+import {imprimir} from './impresion.js?v=75';
 import {lector,visorPlan,tituloPublico} from './lectura.js?v=73';
 import {elegir,seleccion} from '../herramientas/seleccion.js';
 import {leer,claveConsultora,el,boton} from '../profesionales/datos.js?v=16';
 const familias=['Generalidades','Contexto de la Organización','Partes Interesadas','Alcance','Políticas y Compromisos','Roles y Responsabilidades','Legislación y Normativa','Otros Aspectos','Autoprotección'];
 function organizacion(c,generador){const d=el('details');d.open=true;d.append(el('summary','Información de la Organización'));if(generador){const l=el('label',' Incluir en el documento');const check=el('input');check.type='checkbox';check.checked=true;l.prepend(check);d.append(l);}const t=el('table');t.className='tablaOrganizacion';for(const [k,n,extra] of [['nombre','Razón social'],['nombre_comercial','Nombre comercial'],['nif','NIF'],['direccion','Domicilio social'],['telefono','Teléfono'],['correo','Correo electrónico'],['web','Página web',true],['actividad','Actividad principal',true],['cnae','CNAE',true],['empleados','Número de empleados',true],['centros','Número de centros de trabajo',true],['representante','Representante legal',true],['responsable_sg','Responsable del Sistema de Gestión',true]]){const tr=el('tr'),th=el('th',n),td=el('td',String((extra?c.informacionOrganizacion?.[k]:c[k])??'—'));th.scope='row';tr.append(th,td);t.append(tr);}d.append(t);return d;}
-export async function mostrarDocumentacion(visor,c,co,generador=false,soloPlan=false,permitirPlanes=true){document.getElementById('documentacionCliente')?.remove();const p=el('section');p.id='documentacionCliente';visor.append(p);p.textContent='Cargando información documentada…';try{const ruta='07_DOCUMENTACION_'+claveConsultora(co.id)+'_'+claveConsultora(String(c.codigo))+'.json';let datos;try{({datos}=await leer(ruta));}catch(e){if(!e.ausente)throw e;datos={elementos:[]};}if(!Array.isArray(datos.elementos))throw Error('Maestro de documentación inválido');datos.elementos=datos.elementos.filter(x=>x.family!=='09'&&!/^AUT-\d+/i.test(x.codigo||''));
+export async function mostrarDocumentacion(visor,c,co,generador=false,soloPlan=false,permitirPlanes=true){document.getElementById('documentacionCliente')?.remove();const p=el('section');p.id='documentacionCliente';visor.append(p);p.textContent='Cargando información documentada…';try{const ruta='07_DOCUMENTACION_'+claveConsultora(co.id)+'_'+claveConsultora(String(c.codigo))+'.json';let datos;try{if(soloPlan)datos={elementos:[]};else ({datos}=await conLimite(leer(ruta)));}catch(e){if(!e.ausente)throw e;datos={elementos:[]};}if(!Array.isArray(datos.elementos))throw Error('Maestro de documentación inválido');datos.elementos=datos.elementos.filter(x=>x.family!=='09'&&!/^AUT-\d+/i.test(x.codigo||''));
 let centros=[],mensaje='';
 if(permitirPlanes){
- try{centros=(await vigentes(ruta)).filter(x=>x.plan.elementos.length);}
+ try{centros=(await conLimite(vigentes(ruta))).filter(x=>x.plan.elementos.length);}
  catch(e){mensaje='No se ha podido verificar la conformidad de Autoprotección. '+e.message;}
 }
 const estadoPlan=async centro=>centro.conformidad.parcial?'Revisión aprobada con contenido parcial.':'';
@@ -22,9 +22,6 @@ async function emitir(centro,elegidos){
  w.document.body.textContent='Preparando el documento…';
  if(centro){
    try{
-    const vigente=(await conLimite(vigentes(ruta))).find(x=>x.id===centro.id);
-    if(!vigente||vigente.conformidad.id!==centro.conformidad.id||vigente.conformidad.fecha!==centro.conformidad.fecha)
-      throw Error('Se ha actualizado el plan. Vuelve a abrir el visor.');
     if(!elegidos.length||elegidos.some(o=>!centro.plan.elementos.includes(o.doc)))throw Error('La selección no corresponde a esta instalación.');
    }catch(e){w.document.body.textContent='PDF bloqueado. '+e.message;return;}
  }
@@ -34,7 +31,7 @@ async function emitir(centro,elegidos){
  if(centro)return emitirFirmado(w,co,c,ruta,centro,elegidos.map(o=>o.doc),direccion);
  return imprimir(w,c,elegidos,organizacion,centro,parcial,firmas);
 }
-if(soloPlan){p.replaceChildren();if(!centros.length){p.textContent=mensaje||'No hay planes aprobados disponibles.';return;}visorPlan(p,centros,ordenPlan,estadoPlan,emitir,(p,x)=>panelFirmados(p,co,c,ruta,x));return;}
+if(soloPlan){p.replaceChildren();if(!centros.length){p.textContent=mensaje||'No hay planes aprobados disponibles.';return;}visorPlan(p,centros,ordenPlan,estadoPlan,emitir);return;}
 if(generador){
  p.replaceChildren();
  const lista=el('div'),menu=el('div'),resultado=el('div');
@@ -42,7 +39,6 @@ if(generador){
  p.append(menu,lista,resultado);if(mensaje)p.append(el('p',mensaje));
  function opciones(docs,centro=null){
    lista.replaceChildren();resultado.textContent='';
-   if(centro)panelFirmados(lista,co,c,ruta,centro);
    const items=docs.map((doc,i)=>({doc,titulo:tituloPublico(doc)||'Contenido sin encabezado '+(i+1),anexos:[]}));
    if(!centro)items.unshift({titulo:'Información de la Organización',doc:null});
    if(!items.length){resultado.textContent='Esta instalación todavía no tiene contenido asignado.';return;}
@@ -85,7 +81,7 @@ if(generador){
  menu.append(selector);return;
 }
 p.replaceChildren();
-if(mensaje)p.append(el('p',mensaje));if(centros.length)visorPlan(p,centros,ordenPlan,estadoPlan,emitir,(p,x)=>panelFirmados(p,co,c,ruta,x));
+if(mensaje)p.append(el('p',mensaje));if(centros.length)visorPlan(p,centros,ordenPlan,estadoPlan,emitir);
 p.append(organizacion(c,false));
 let f=1;const secuencia={prefijo:'',n:0};
 for(let i=0;i<familias.length;i++){

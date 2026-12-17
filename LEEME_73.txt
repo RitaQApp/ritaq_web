@@ -1,17 +1,1 @@
-RitaQ© 73 · Actualización web sobre la versión 72
-
-Descomprime y sustituye los archivos en la raíz de ritaq_web, respetando las carpetas. El fichero LEEME_73.txt no es necesario en la web. No subas el paquete privado. Recarga Gatera y Usuarios con Cmd + Mayús + R o Ctrl + Mayús + R.
-
-Gatera · ALS
-Al guardar un elemento definitivo de Autoprotección o HER-001, confirma la conformidad de las novedades. Si cancelas, quedan pendientes. Una versión idéntica ya aprobada se reutiliza. Al entrar, «Revisar ahora» identifica los cambios comunes y las aportaciones por consultora, cliente e instalación. Solo se publica la versión técnica comprobada. Si Dropbox no responde, una consulta incompleta no equivale a cero pendientes.
-
-Usuarios
-Abre la instalación y pide un plan o una selección. Si ya hay firma válida para esa misma edición, se abre directamente. También puedes consultar las versiones firmadas de la revisión actual. Los cambios de revisión, orden o recuadro de Dirección pueden producir otra edición. La vista previa y la descarga utilizan el mismo PDF firmado.
-
-Para combinaciones nuevas, la web registra los identificadores y comprueba la respuesta cada 15 segundos durante unos cinco minutos. Después puedes pulsar «Comprobar ahora». La solicitud no genera un aviso de revisión. La firma de esas ediciones requiere activar el servicio privado por separado. Mientras esté desconectado, siguen disponibles las firmas anteriores verificables y la firma manual opcional.
-
-Prueba de aceptación
-1. Guarda y firma un elemento en Gatera. Confirma que al volver a entrar desaparece su aviso.
-2. Cambia un riesgo propio desde Profesionales. Entra como ALS y revisa cliente, instalación y cambio. Aprueba una vez.
-3. Con el servicio privado activo pide dos combinaciones distintas, una completa y otra parcial. Comprueba las firmas en tu lector y confirma que no aparecen revisiones nuevas.
-4. Si necesitas revertir, detén el servicio y restaura la revisión anterior de los archivos web. No borres los registros de Dropbox.
+Procedimiento retirado. Consultar LEEME_75.txt.

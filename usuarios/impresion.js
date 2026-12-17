@@ -149,7 +149,7 @@ function cajasFirma(hoja,firmas){
  function caja(cargo,nombre,direccion=false){
    const recuadro=el('div'),texto=el('div');
    recuadro.className='firmaPlan';texto.className='vertical';
-   texto.append(el('strong',direccion?'ESPACIO PARA FIRMA':'DATOS FIRMADOS ELECTRÓNICAMENTE'),el('span',cargo));
+   texto.append(el('strong',direccion?'ESPACIO PARA FIRMA':'PENDIENTE DE FIRMA'),el('span',cargo));
    if(nombre){const n=el('span',nombre);n.className='nombre';texto.append(n);}
    recuadro.append(texto);grupo.append(recuadro);
  }

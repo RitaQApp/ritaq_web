@@ -1,0 +1,40 @@
+RitaQ© 75 · PDF y firma electrónica
+
+Actualizar la web sobre la versión 73/74. Descomprimir este ZIP y sustituir los archivos
+de igual ruta en ritaq_web. Recargar Gatera, Usuarios y Profesionales (Cmd+Mayús+R).
+No subir a GitHub el ZIP del motor privado ni ningún certificado o contraseña.
+
+ORDEN DE TRABAJO
+1. Dropbox custodia datos, conformidades, autorizaciones y certificado cifrado.
+2. El código de RitaQ compone el PDF y dibuja su recuadro.
+3. El motor privado Python/pyHanko recibe ese PDF terminado y aplica una firma PAdES invisible.
+4. RitaQ entrega el documento. No se archivan PDFs ni se reconstruyen firmas guardadas.
+
+Si el motor no está disponible, se entrega el PDF con PENDIENTE DE FIRMA.
+Si devuelve un error, se entrega el PDF con ERROR DE FIRMA.
+Solo el PDF firmado y validado contiene FIRMADO ELECTRÓNICAMENTE.
+El espacio de Dirección, opcional, sigue siendo un recuadro para una firma posterior.
+El botón de volver a solicitar firma permite obtener otra copia, sin modificar la anterior.
+
+La configuración inicial conformidad66/firma-config.js está VACÍA deliberadamente.
+Hasta instalar y activar el servicio privado, la web entrega PDFs pendientes de firma.
+Una vez instalado, escribir en servicioFirma la URL HTTPS exacta y de confianza del servicio.
+El navegador transmite su token Dropbox al servicio privado de RitaQ para comprobar el
+acceso al mismo cliente y revisión. Nunca configurar un servicio ajeno o no verificado.
+
+Se retiran los antiguos módulos de llamada a la aplicación de escritorio,
+bandeja por lotes, y firma manual de archivos. Los ficheros obsoletos se reemplazan por
+módulos vacíos para que una actualización por ZIP realmente los desactive.
+No borrar 09_TSPRL_ALS, 09_MAESTROS_AUT_FIRMAS, 09_PUBLICADAS ni las antiguas firmas,
+imágenes o registros de Dropbox. Los antecedentes quedan como trazabilidad histórica.
+Se conserva la clave de aprobación de contenidos, separada del certificado personal.
+El alta o renovación del certificado se realiza por el programa privado.
+
+La maquetación y aprobaciones existentes se conservan. Se incluye el arreglo de la
+versión 74. La emisión automática está conectada a planes de autoprotección y extractos;
+los demás tipos siguen en el catálogo, pendientes de conectar cuando se desarrollen sus
+generadores de documentos. El motor Python es reutilizable sin modificarlo.
+
+Validación: pruebas con certificado ficticio y Dropbox simulado. No se ha conectado
+el certificado real ni desplegado el motor. Antes de activar en producción comprobar
+la protección real de los maestros y la autorización del titular para la firma desatendida.
