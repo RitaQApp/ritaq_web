@@ -1,7 +1,7 @@
 import {leer,guardar,claveConsultora} from '../profesionales/datos.js?v=16';
 import {base64,bin,huella,version} from './motor.js';
-import {pedir} from './acceso.js';
-import {generar,guardarCaja,firmarLocal,validarLocal} from './caja.js';
+import {pedir} from './acceso.js?v=68';
+import {generar,guardarCaja,firmarLocal,validarLocal} from './caja.js?v=68';
 import {verificar} from './verificar.js';
 
 export function tecnico(){
@@ -102,8 +102,9 @@ export function prepararAutoFirma(){
  if(!window.isSecureContext||!window.WebSocket||/Android|iPhone|iPad|iPod/.test(navigator.userAgent))throw Error('Abre la Gatera en un ordenador con AutoFirma y conexión HTTPS.');
  if(!carga)carga=new Promise((ok,fail)=>{
    const s=document.createElement('script');s.src=new URL('autoscript.js',import.meta.url);
-   s.onload=()=>{try{const a=window.AutoScript;a.setForceWSMode(false);a.cargarAppAfirma();a.setStickySignatory(false);ok();}catch(e){fail(e);}};
-   s.onerror=()=>{carga=null;fail(Error('No se ha podido cargar AutoFirma.'));};document.head.append(s);
+   const tiempo=setTimeout(()=>{s.remove();s.onload=s.onerror=null;carga=null;fail(Error('AutoFirma no se ha cargado. Vuelve a intentarlo.'));},15000);
+   s.onload=()=>{clearTimeout(tiempo);try{const a=window.AutoScript;a.setForceWSMode(false);a.cargarAppAfirma();a.setStickySignatory(false);ok();}catch(e){carga=null;fail(e);}};
+   s.onerror=()=>{clearTimeout(tiempo);carga=null;fail(Error('No se ha podido cargar AutoFirma.'));};document.head.append(s);
  });
  return carga;
 }

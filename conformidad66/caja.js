@@ -30,7 +30,7 @@ async function derivar(pass,salt,uso){
 }
 const modo=(iv,id)=>({name:'AES-GCM',iv,additionalData:utf('RitaQ/ALS/Autoproteccion/'+id)});
 export async function generar(id,pass){
- if(pass.length<18)throw Error('Escribe una frase de al menos 18 caracteres.');
+ if(!pass)throw Error('Introduce la clave de firma.');
  const par=await crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
  const salt=azar(32),iv=azar(12);
  const k=await derivar(pass,salt,'wrapKey');

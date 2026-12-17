@@ -1,8 +1,8 @@
-import {panelPDF} from './pdf.js';
+import {panelPDF} from './pdf.js?v=68';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
-import {pedir} from './acceso.js';
+import {pedir} from './acceso.js?v=68';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,prepararAutoFirma,aprobar,identidad,vincular} from './datos.js?v=68';
 import {lector} from '../usuarios/lectura.js?v=66';
 
 const host=document.getElementById('revisiones64');
@@ -13,7 +13,7 @@ if(!tecnico()){
 }
 if(host&&tecnico()){
  const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{lista.hidden=!lista.hidden;});
- let trabajando=false,revisando=false;
+ let trabajando=false,revisando=false,alta=false,actualizar=false;
  const estadoVisible=()=>{host.hidden=!!document.querySelector('.tiles')?.hidden;};
  const menu=document.querySelector('.tiles');
  if(menu){new MutationObserver(estadoVisible).observe(menu,{attributes:true,attributeFilter:['hidden']});estadoVisible();}
@@ -27,20 +27,24 @@ if(host&&tecnico()){
     if(dias<=30)txt.style.color='#a00020';
     registro.append(txt,el('small','Certificados registrados · '+ident.lista.length+' · Se conservan las conformidades anteriores.'));
    }
+   const mensaje=el('p');mensaje.setAttribute('role','status');
    const botonAlta=boton(ident?'Renovar certificado':'Incorporar certificado',async()=>{
-    if(trabajando||revisando)return;
-    trabajando=true;botonAlta.disabled=true;
+    if(alta)return;
+    if(revisando){mensaje.textContent='Pulsa «Volver sin aprobar» para cerrar la revisión antes de cambiar el certificado.';return;}
+    alta=true;botonAlta.disabled=true;
     try{
-     await prepararAutoFirma();
+     mensaje.textContent='Abriendo el formulario…';
      const datos=await pedir(true,ident?.nombre||'',!!ident?.publica);
-     estado.textContent='Esperando a AutoFirma…';
+     mensaje.textContent='Cargando AutoFirma…';
+     await prepararAutoFirma();
+     mensaje.textContent='Esperando a AutoFirma. Comprueba si el navegador solicita abrirla.';
      await vincular(datos.nombre,datos.secreto,datos.prev);
-     await configurar();estado.textContent='Certificado activado. Actualizando…';
-    }catch(e){estado.textContent=e.message;return;}
-    finally{trabajando=false;botonAlta.disabled=false;}
-    await buscar(true);
+     await configurar();actualizar=true;
+    }catch(e){mensaje.textContent=e.message||'No se pudo completar el alta.';}
+    finally{alta=false;botonAlta.disabled=false;}
+    if(actualizar&&!trabajando){actualizar=false;await buscar(true);}
    });
-   registro.append(botonAlta,el('p','Para el alta y la renovación utiliza AutoFirma en el equipo que tiene el certificado. Después podrás aprobar datos desde el navegador con tu frase de firma.'));
+   registro.append(botonAlta,mensaje,el('p','Para el alta y la renovación utiliza AutoFirma en el equipo que tiene el certificado. Después podrás aprobar datos desde el navegador con tu frase de firma.'));
    registro.append(panelPDF(ident));
 
  }
@@ -74,7 +78,7 @@ if(host&&tecnico()){
    }
  }
  async function revisar(a){
-   if(trabajando||revisando||!tecnico())return;
+   if(alta||trabajando||revisando||!tecnico())return;
    revisando=true;lista.replaceChildren();
    const comun=a.ambito==='Gatera';
    lista.append(boton('Volver sin aprobar',()=>{revisando=false;return buscar(true);}),el('h3',a.nombre));
@@ -113,7 +117,7 @@ if(host&&tecnico()){
    }catch(e){lista.append(el('p','No se puede aprobar. '+e.message));}
  }
  async function buscar(manual=false){
-   if(trabajando||revisando||!tecnico()||document.hidden&&!manual)return;
+   if(alta||trabajando||revisando||!tecnico()||document.hidden&&!manual)return;
    trabajando=true;estado.textContent='Consultando revisiones…';
    const avisos=[],fallos=[];
    try{
@@ -138,7 +142,7 @@ if(host&&tecnico()){
      abrir.textContent='Revisiones de Autoprotección · '+avisos.length+' pendientes';
      estado.textContent=fallos.length?'Sin comprobar · '+fallos.join(' / '):avisos.length?'Hay datos pendientes de tu OK.':'Sin revisiones pendientes.';
    }catch(e){estado.textContent='No se pudieron comprobar los avisos. '+e.message;}
-   finally{trabajando=false;}
+   finally{trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
  }
  configurar().then(()=>buscar()).catch(e=>{estado.textContent=e.message;});setInterval(()=>buscar(),180000);
 }

@@ -1,4 +1,4 @@
-import {tecnico,identidad,prepararAutoFirma,opcional} from './datos.js';
+import {tecnico,identidad,prepararAutoFirma,opcional} from './datos.js?v=68';
 import {base64,bin,hash} from './motor.js';
 import {verificar} from './verificar.js';
 import {el,boton,guardar} from '../profesionales/datos.js?v=16';
