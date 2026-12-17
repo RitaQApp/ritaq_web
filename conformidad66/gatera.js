@@ -12,12 +12,16 @@ if(!tecnico()){
  if(pau){pau.disabled=true;pau.title='Autoprotección está reservada al TSPRL';}
 }
 if(host&&tecnico()){
- const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{lista.hidden=!lista.hidden;});
+ const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{lista.hidden=!lista.hidden;if(!lista.hidden&&!lista.children.length&&!trabajando&&!revisando)return buscar(true);});
  let trabajando=false,revisando=false,alta=false,actualizar=false;
  const estadoVisible=()=>{host.hidden=!!document.querySelector('.tiles')?.hidden;};
  const menu=document.querySelector('.tiles');
  if(menu){new MutationObserver(estadoVisible).observe(menu,{attributes:true,attributeFilter:['hidden']});estadoVisible();}
- const registro=el('div');host.append(registro);
+ const registro=el('div'),acuse=el('p'),resumen=el('p');
+ acuse.setAttribute('role','status');acuse.style.fontWeight='bold';
+ const fecha=f=>new Date(f).toLocaleString('es-ES');
+ const tituloBandeja='Revisiones de Autoprotección';
+ host.append(registro,acuse,resumen);
  async function configurar(){
    const ident=await identidad();
    registro.replaceChildren(el('strong','Certificado del técnico de prevención'));
@@ -108,20 +112,30 @@ if(host&&tecnico()){
        if(trabajando||!tecnico()||!lista.contains(nuevo)||!confirm('¿Confirmas la revisión de '+a.nombre+'?'))return;
        trabajando=true;lista.inert=true;aviso.textContent=ident.publica?'Esperando la firma…':'Esperando a AutoFirma…';
        try{
-         await aprobar(a,ident);revisando=false;estado.textContent='Conformidad registrada en Dropbox.';lista.replaceChildren();
-       }catch(e){aviso.textContent=e.message;}
+         acuse.textContent='';
+         await aprobar(a,ident);revisando=false;lista.replaceChildren();acuse.scrollIntoView?.({block:'center'});
+         acuse.textContent='Guardado enviado. Comprobando la firma en Dropbox…';
+       }catch(e){aviso.textContent=e.message;acuse.textContent='No se ha podido confirmar la firma. '+e.message;}
        finally{trabajando=false;lista.inert=false;}
-       if(!revisando)await buscar(true);
+       if(!revisando)await buscar(true,a);
      });
      lista.append(aviso,ok);
    }catch(e){lista.append(el('p','No se puede aprobar. '+e.message));}
  }
- async function buscar(manual=false){
+ async function buscar(manual=false,firmado=null){
    if(alta||trabajando||revisando||!tecnico()||document.hidden&&!manual)return;
-   trabajando=true;estado.textContent='Consultando revisiones…';
+   trabajando=true;abrir.textContent=tituloBandeja+' · Comprobando…';lista.inert=true;
+   estado.textContent='Consultando revisiones…';
    const avisos=[],fallos=[];
+   const lento=setTimeout(()=>{estado.textContent='Dropbox tarda en responder. No vuelvas a firmar. Si continúa así, recarga la Gatera para comprobar el registro.';},25000);
    try{
      const g=await catalogo();
+     const fechas=[...g.comunes.values()].sort();
+     resumen.textContent=(g.cambios.length?'Gatera · '+g.cambios.length+' contenidos sin conformidad':fechas.length?'Gatera · Contenido común firmado':'Gatera · Sin contenido para revisar')+
+       (fechas.length?' · Última firma verificada en Dropbox el '+fecha(fechas.at(-1)):'');
+     if(firmado?.ambito==='Gatera'){
+       acuse.textContent=firmado.cambios.every(i=>g.comunes.has('Gatera:'+i.clave))?'Firma del contenido común verificada en Dropbox.':'No se han podido verificar todos los contenidos firmados. Actualiza los avisos antes de repetir la firma.';
+     }
      if(g.cambios.length)avisos.push(g);
      for(const co of await consultoras()){
        let clientes;
@@ -133,16 +147,28 @@ if(host&&tecnico()){
        }
      }
      lista.replaceChildren();
+     if(firmado||avisos.length===1)lista.hidden=false;
+     if(!avisos.length)lista.append(el('p',fallos.length?'Hay instalaciones sin comprobar.':'No hay revisiones pendientes.'));
      for(const a of avisos){
        const fila=el('article'),n=a.cambios.filter(x=>x.riesgo).length;
        fila.append(el('strong',a.nombre),el('p','Elementos nuevos o modificados · '+(a.cambios.length-n)+' / Riesgos · '+n));
        if(a.espera===true)fila.append(el('p','También hay contenido común pendiente de firma.'));
        fila.append(boton(a.ambito==='Gatera'?'Revisar contenido común':'Revisar aportaciones',()=>revisar(a)));lista.append(fila);
      }
-     abrir.textContent='Revisiones de Autoprotección · '+avisos.length+' pendientes';
-     estado.textContent=fallos.length?'Sin comprobar · '+fallos.join(' / '):avisos.length?'Hay datos pendientes de tu OK.':'Sin revisiones pendientes.';
-   }catch(e){estado.textContent='No se pudieron comprobar los avisos. '+e.message;}
-   finally{trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
+     if(firmado)acuse.scrollIntoView?.({block:'center'});
+     if(firmado&&firmado.ambito!=='Gatera'){
+       const r=await opcional(firmado.ruta.replace('07_DOCUMENTACION_','09_PUBLICADAS_'),{firmas:[]});
+       const ok=r.datos.firmas.some(f=>f.declaracion.ambito===firmado.ambito&&firmado.cambios.every(i=>f.declaracion.claves.includes(i.clave)));
+       acuse.textContent=ok?'Registro de firma guardado en Dropbox · '+firmado.nombre:'No se ha encontrado el registro de firma. Actualiza los avisos.';
+     }
+     abrir.textContent=tituloBandeja+' · '+(fallos.length?'Consulta incompleta':avisos.length+(avisos.length===1?' pendiente':' pendientes'));
+     estado.textContent=fallos.length?'Sin comprobar · '+fallos.join(' / '):avisos.length?'Pendiente de revisión · '+avisos.map(x=>x.nombre).join(' / '):'Sin revisiones pendientes.';
+   }catch(e){
+     lista.replaceChildren();abrir.textContent=tituloBandeja+' · Sin verificar';
+     resumen.textContent='';if(firmado)acuse.textContent='No se ha podido confirmar el resultado. Actualiza los avisos antes de repetir la firma.';
+     estado.textContent='No se pudieron comprobar los avisos. '+e.message;
+   }
+   finally{clearTimeout(lento);lista.inert=false;trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
  }
  configurar().then(()=>buscar()).catch(e=>{estado.textContent=e.message;});setInterval(()=>buscar(),180000);
 }
