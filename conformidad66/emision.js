@@ -1,5 +1,5 @@
-import {plan} from './plan.js?v=75';
-import {servicioFirma} from './firma-config.js?v=75';
+import {plan} from './plan.js?v=91';
+import {servicioFirma,credFirma} from './firma-config.js?v=92';
 import {ordenPlan} from '../usuarios/estado-plan.js?v=75';
 
 export function conLimite(p,ms=30000){
@@ -29,28 +29,20 @@ export function solicitud(co,c,x,docs,dir){
 // No se envían certificados, contraseñas ni PDF arbitrarios al firmante.
 // El servicio usa el generador de RitaQ contra los datos vigentes y entrega los bytes firmados.
 export async function pedirFirma(req,fp){
- if(!servicioFirma)return {estado:'pendiente',detalle:'Servicio de firma todavía no configurado.'};
- const url=new URL(servicioFirma);
- if(url.protocol!=='https:'||url.username||url.password) return {estado:'error',detalle:'Configuración del servicio incorrecta.'};
- let r;
+ const cred=credFirma();
+ if(!servicioFirma||!cred)return {estado:'pendiente',detalle:'Inicia sesión para solicitar la firma.'};
+ let url;
+ try{url=new URL(servicioFirma);if(url.protocol!=='https:'||url.hostname!=='script.google.com'||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname))throw Error();}catch{return {estado:'error',detalle:'Servicio de firma mal configurado.'};}
  try{
-  const token=await conLimite(window.obtenerDropboxAccessToken(),10000);
-  r=await fetch(url.href.replace(/\/$/,'')+'/firmar',{
-   method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify(req),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(65000)
-  });
- }catch{return {estado:'pendiente',detalle:'Servicio de firma no disponible temporalmente.'};}
- if(r.status===202||r.status===503)return {estado:'pendiente',detalle:'Firma pendiente.'};
- if(!r.ok||r.headers.get('X-RitaQ-Estado')!=='firmado'||r.headers.get('X-RitaQ-Certificado')!==fp||!r.headers.get('Content-Type')?.startsWith('application/pdf')){
-  let detalle='El servicio no ha confirmado una firma válida.';
-  try{const j=await r.json();if(typeof j.detalle==='string')detalle=j.detalle.slice(0,200);}catch{}
-  return {estado:'error',detalle};
- }
- try{
-  const pdf=new Uint8Array(await r.arrayBuffer());
-  if(pdf.length<100||new TextDecoder().decode(pdf.subarray(0,5))!=='%PDF-')throw Error();
+  const r=await fetch(url.href,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...req,cred}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(180000)});
+  if(!r.ok)return {estado:'pendiente',detalle:'Servicio no disponible temporalmente.'};
+  const j=await r.json();
+  if(j.estado!=='firmado')return {estado:j.estado==='pendiente'?'pendiente':'error',detalle:typeof j.detalle==='string'?j.detalle.slice(0,200):'No se pudo completar la firma.'};
+  if(j.certificado!==fp||j.revision!==req.revision||typeof j.pdf!=='string'||j.pdf.length>100000000)throw Error('Respuesta incorrecta');
+  const pdf=Uint8Array.from(atob(j.pdf),c=>c.charCodeAt(0));
+  if(pdf.length<100||new TextDecoder().decode(pdf.subarray(0,5))!=='%PDF-')throw Error('PDF incorrecto');
   return {estado:'firmado',pdf};
- }catch{return {estado:'error',detalle:'La respuesta de firma no es un PDF válido.'};}
+ }catch{return {estado:'pendiente',detalle:'No se pudo conectar con el servicio de firma. Vuelve a solicitarla.'};}
 }
 export async function obtenerPDF(co,c,x,docs,dir){
  const req=solicitud(co,c,x,docs,dir),fecha=new Date().toISOString();
