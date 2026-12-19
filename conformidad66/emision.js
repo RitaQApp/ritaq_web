@@ -12,6 +12,11 @@ async function imagen(src){
  const img=new Image();img.src=src;await img.decode();
  const w=img.naturalWidth,h=img.naturalHeight;
  if(!w||!h||w*h>40000000)throw Error('Imagen demasiado grande.');
+ if(src.startsWith('data:image/jpeg;base64,')){
+  const {jpegDirecto}=await import('../sistemas/documentacion/editor/bloques.js?v=99');
+  const foto=jpegDirecto(src,w,h);
+  if(foto)return foto;
+ }
  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
  const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0);
  const a=ctx.getImageData(0,0,w,h).data,rgb=new Uint8Array(3*w*h);
