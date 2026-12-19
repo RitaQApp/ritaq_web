@@ -1,3 +1,9 @@
+import {posicion,posicionValida} from '../../../usuarios/orden-pau.js';
+const compararCodigo = new Intl.Collator('es', {numeric:true, sensitivity:'base'}).compare;
+function porCodigo(a,b){
+ const x=String(a.codigo??'').trim(), y=String(b.codigo??'').trim();
+ return Number(!x)-Number(!y)||compararCodigo(x,y);
+}
 import {desplegable} from '../../../herramientas/gatera.js?v=73';
 import {proteger} from '../../../herramientas/datos.js';
 import {clasificar} from './clasificacion.js?v=20261208-08';
@@ -41,7 +47,7 @@ export function montar(root=document.getElementById('menuDocumentacion')){
        if(mode!=='home')return;
        status.textContent='';
        if(!items.length)el('p',list,'Todavía no hay elementos definitivos en este grupo.');
-       for(const entry of items.sort((a,b)=>(a.titulo||'').localeCompare(b.titulo||'','es'))){
+       for(const entry of items.slice().sort(porCodigo)){
          btn(list,entry.titulo||'Sin título',()=>task(async()=>{
            const item=await leer(entry.path_lower);
            if(item.family!==family)throw Error('El elemento pertenece a otro grupo.');
@@ -60,20 +66,30 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  const current=mode, definitive=current!=='drafts';task(async()=>{const files=await (definitive?listar(family):listarBorradores(family));
  if(!files.length){el('p',list,'No hay elementos guardados.');return;}
  const c=definitive?await catalogos():null;const table=el('table',list);table.style.width='100%';const head=el('tr',table);for(const t of ['Código','Título',definitive?'Sector':'Última grabación','Acciones'])el('th',head,t);
- for(const f of files){const item=definitive?f:await leer(f.path_lower);const row=el('tr',table);el('td',row,item.codigo||'');el('td',row,item.titulo||'Sin título');el('td',row,definitive?((item.clasificacion?.sectores||[]).map(id=>c.sectores.find(x=>x.id===id)?.nombre||id).join(', ')||'Sin clasificar'):new Date(item.ultimaGrabacion||f.server_modified).toLocaleString('es-ES'));const actions=el('td',row);
+ for(const f of (definitive ? files.slice().sort(porCodigo) : files)){const item=definitive?f:await leer(f.path_lower);const row=el('tr',table);el('td',row,item.codigo||'');el('td',row,item.titulo||'Sin título');el('td',row,definitive?((item.clasificacion?.sectores||[]).map(id=>c.sectores.find(x=>x.id===id)?.nombre||id).join(', ')||'Sin clasificar'):new Date(item.ultimaGrabacion||f.server_modified).toLocaleString('es-ES'));const actions=el('td',row);
  if(current==='copy'){btn(actions,'SELECCIONAR',()=>task(async()=>{const d=await leer(f.path_lower);const fresh=nuevo(family);const children=structuredClone(d.children||[]);function rekey(nodes){for(const n of nodes){n.id=crypto.randomUUID();rekey(n.children||[]);}}rekey(children);open({...fresh,titulo:d.titulo,responsable:d.responsable||'',observaciones:d.observaciones||'',clasificacion:structuredClone(d.clasificacion||{}),children},null);dirty=true;}));continue;}
  if(current==='finals')btn(actions,'MOSTRAR',()=>task(async()=>{doc=await leer(f.path_lower);original=null;dirty=false;mode='show';paint();}));
  btn(actions,current==='finals'?'EDITAR':'CONTINUAR',()=>task(async()=>{const d=current==='finals'?await leer(f.path_lower):item;open(d,current==='finals'?d.id:(d.originalDefinitivo||null));}));
  const del=btn(actions,'BORRAR',()=>{if(!confirm('¿Eliminar '+(item.titulo||'este elemento')+'?'))return;task(async()=>{if(current==='finals')await proteger(item.id);await (current==='finals'?borrarDefinitivo(f):borrarBorrador(item));row.remove();});});del.style.color='#b00020';}
  });return;}
- const tabs=el('div',host);tabs.className='rd-tabs';['DATOS GENERALES','CAPÍTULOS Y APARTADOS','VISTA PREVIA'].forEach((t,j)=>{const b=btn(tabs,t,()=>{tab=j;paint();});b.classList.toggle('active',tab===j);});const panel=el('div',host);panel.className='rd-panel';if(tab===0){for(const [k,l] of [['codigo','Código'],['titulo','Título del elemento'],['revision','Revisión'],['fecha','Fecha'],['responsable','Responsable'],['observaciones','Observaciones internas']])field(panel,l,doc,k,k==='observaciones');if(original)btn(panel,'HERRAMIENTAS VINCULADAS · HER-001',()=>{her.local.scrollIntoView({block:'nearest'});her.abrir(doc);});
+ const tabs=el('div',host);tabs.className='rd-tabs';['DATOS GENERALES','CAPÍTULOS Y APARTADOS','VISTA PREVIA'].forEach((t,j)=>{const b=btn(tabs,t,()=>{tab=j;paint();});b.classList.toggle('active',tab===j);});const panel=el('div',host);panel.className='rd-panel';if(tab===0){for(const [k,l] of [['codigo','Código'],['titulo','Título del elemento'],['revision','Revisión'],['fecha','Fecha'],['responsable','Responsable'],['observaciones','Observaciones internas']])field(panel,l,doc,k,k==='observaciones');if(family==='09'){
+ const input=field(panel,'Posición en el plan',doc,'posicionPlan');
+ input.placeholder=posicion(doc)||'Ej. 4, 4.1, 10, A1 o P1';
+ el('small',panel,'INTRO = Introducción · 0 = Generalidades · 1 a 9 = capítulos reglamentarios · 10 en adelante = adicionales · A1, A2… = anexos · P1, P2… = planos al final. Para apartados usa 3.1, 3.2…');
+ }
+ if(original)btn(panel,'HERRAMIENTAS VINCULADAS · HER-001',()=>{her.local.scrollIntoView({block:'nearest'});her.abrir(doc);});
  }else if(tab===1)estructura(panel,doc,()=>{dirty=true;paint();});else vista(panel,doc);panel.oninput=()=>dirty=true;
  btn(host,'GRABAR BORRADOR',()=>task(async()=>{await grabarBorrador({...doc,originalDefinitivo:original});dirty=false;status.textContent='Borrador grabado en Dropbox.';}));
- function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
+ function save(copy){return task(async()=>{if(!doc.titulo.trim())throw Error('Introduce el título del elemento.');if(family==='09'){
+ const valor=String(doc.posicionPlan||'').trim().toUpperCase();
+ if(valor&&!posicionValida(valor))throw Error('Posición inválida. Usa INTRO, un número de capítulo o apartado, A1 para anexos o P1 para planos.');
+ if(valor)doc.posicionPlan=valor;else delete doc.posicionPlan;
+ if(!posicion(doc))throw Error('Indica la posición de este elemento en el plan.');
+ }
+ const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
  try{const m=await import('../../../conformidad66/datos.js?v=75');message=await m.firmarOrigen(target,false);}
  catch(e){message='Guardado. No se ha confirmado la firma del elemento. '+e.message;}
  }mode='finals';});}
  function finish(copy){save(copy).then(()=>{if(mode==='finals')paint();});}
  btn(host,original?'GUARDAR MODIFICACIONES':'GUARDAR ELEMENTO DEFINITIVO',()=>finish(false));if(original)btn(host,'GUARDAR COMO NUEVO ELEMENTO',()=>finish(true));
  }paint();});}
-
