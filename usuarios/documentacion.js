@@ -1,4 +1,4 @@
-import {emitirFirmado,conLimite} from '../conformidad66/emision.js?v=75';
+import {emitirFirmado,conLimite} from '../conformidad66/emision.js?v=92';
 import {vigentes} from '../conformidad66/datos.js?v=75';
 import {ordenPlan} from './estado-plan.js?v=60';
 import {imprimir} from './impresion.js?v=75';
