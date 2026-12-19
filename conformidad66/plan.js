@@ -1,3 +1,4 @@
+import {numerador,rotulo,ordenar} from '../usuarios/orden-pau.js';
 import {ttf,tipos} from './fuente.js';
 import {bin} from './motor.js';
 import {evaluar,resultados} from '../herramientas/motor.js';
@@ -80,10 +81,10 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
    const ls=lineas(p,W,12);ls.forEach((l,i)=>{espacio(15);y-=15;poner(justificado(l,X,y,12,W,i===ls.length-1));});
   }y-=5;}
  function titulo(t,n){
-  const num=n.pref+(++n.i),s=num+'. '+t,z=n.pref?13:15;
+  const num=n.siguiente?n.siguiente():n.subnivel?n.subnivel():n.pref+(++n.i),s=rotulo(num,t),z=n.pref?13:15;
   const ls=lineas(s,W,z);espacio(ls.length*18+34);y-=6;indice.push({s,p:cuerpo.length});
   ls.forEach((l,i)=>{espacio(18);y-=18;poner(justificado(l,X,y,z,W,i===ls.length-1,teal));});
-  y-=5;return {i:0,pref:num+'.'};
+  y-=5;return {i:0,pref:num?num+'.':'',subnivel:n.siguiente};
  }
  function tabla(filas,riesgos=false){
   if(!filas?.length)return;
@@ -124,8 +125,9 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
    if(b.pie&&['tabla','imagen'].includes(b.tipo))parrafo(b.pie);
   }
  }
- const raiz={pref:'',i:0};
- for(const d of docs){
+ 
+ for(const d of ordenar(docs)){
+  const raiz={pref:'',i:0,siguiente:numerador(d)};
   await bloques(d,raiz);
   for(const e of resultados(d).filter(e=>e.sistema==='Autoprotección')){
    titulo('Evaluación de riesgos',raiz);
@@ -206,4 +208,3 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
  partes.push(enc('xref\n0 '+obj.length+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+total+'\n%%EOF\n'));
  return unir(...partes);
 }
-
