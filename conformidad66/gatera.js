@@ -14,7 +14,7 @@ if(!tecnico()){
 if(host&&tecnico()){
  let parada=null;
  const detener=boton('Detener consulta',()=>parada?.abort());detener.hidden=true;
- const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{lista.hidden=!lista.hidden;if(!lista.hidden&&!lista.children.length&&!trabajando&&!revisando)return buscar(true);});
+ const lista=el('div'),estado=el('p'),abrir=boton('Revisiones de Autoprotección',()=>{if(revisando){lista.hidden=false;lista.scrollIntoView({block:'start'});return;}lista.hidden=!lista.hidden;if(!lista.hidden&&!lista.children.length&&!trabajando&&!revisando)return buscar(true);});
  let trabajando=false,revisando=false,alta=false,actualizar=false;
  const estadoVisible=()=>{host.hidden=!!document.querySelector('.tiles')?.hidden;};
  const menu=document.querySelector('.tiles');
@@ -28,6 +28,24 @@ if(host&&tecnico()){
  alerta.style.cssText='background:rgba(193,36,49,.09);border:1px solid #af2336;color:#852033;padding:10px;margin-bottom:12px;overflow-wrap:anywhere';
  alerta.hidden=true;
  host.append(alerta,registro,acuse,resumen);
+ function opcionesRevision(destino,a){
+   if(a.ambito!=='Gatera'){
+     destino.append(boton('Revisar aportaciones · '+a.nombre,()=>revisar(a)));
+     return;
+   }
+   const grupos=new Map();
+   for(const item of a.cambios){
+     const key=(item.riesgo?'riesgos:':'elemento:')+item.doc.id;
+     if(!grupos.has(key))grupos.set(key,[]);
+     grupos.get(key).push(item);
+   }
+   for(const cambios of grupos.values()){
+     const {doc,riesgo}=cambios[0];
+     const etiqueta=(riesgo?'Riesgos ('+cambios.length+') · ':'')+titulo(doc);
+     const seleccion={...a,cambios,origenGuardado:true,nombre:'Gatera · '+etiqueta};
+     destino.append(boton('Revisar '+etiqueta,()=>revisar(seleccion)));
+   }
+ }
  function notificar(avisos,errores){
    alerta.hidden=!avisos.length&&!errores.length;
    alerta.replaceChildren();
@@ -37,7 +55,7 @@ if(host&&tecnico()){
      const n=a.cambios.filter(i=>i.riesgo).length;
      alerta.append(el('div',a.nombre+' · Elementos: '+(a.cambios.length-n)+' · Riesgos: '+n));
     }
-    alerta.append(boton('Revisar ahora',()=>{lista.hidden=false;lista.scrollIntoView?.({block:'start'});}));
+    for(const a of avisos)opcionesRevision(alerta,a);
    }
    if(errores.length)alerta.append(el('div','Comprobación incompleta. '+errores.join(' / ')),boton('Reintentar consulta',()=>buscar(true)));
  }
@@ -71,7 +89,7 @@ if(host&&tecnico()){
  #revisiones64 summary{padding:7px;background:#008b9526;cursor:pointer}
  #revisiones64 [hidden]{display:none!important}
  #revisiones64 p{margin:6px 0}
- `),abrir,boton('Actualizar avisos',()=>{if(parada){actualizar=true;parada.abort();return;}return buscar(true);}),detener,estado,lista,el('small','Estos avisos corresponden al contenido técnico, no a solicitudes de PDF.'));
+ `),abrir,boton('Actualizar avisos',()=>{if(revisando){lista.hidden=false;lista.scrollIntoView({block:'start'});return;}if(parada){actualizar=true;parada.abort();return;}return buscar(true);}),detener,estado,lista,el('small','Estos avisos corresponden al contenido técnico, no a solicitudes de PDF.'));
  function mostrar(p,items){
    const lectura=lector(p);
    let anterior;
@@ -85,10 +103,12 @@ if(host&&tecnico()){
    }
  }
  async function revisar(a){
-   if(alta||trabajando||revisando||!tecnico())return;
-   revisando=true;lista.replaceChildren();
+   if(alta||trabajando||revisando||!tecnico()){estado.textContent='Termina la operación en curso antes de revisar.';return;}
+   revisando=true;lista.hidden=false;alerta.hidden=true;lista.replaceChildren();
+   estado.textContent='En revisión · '+a.nombre;
    const comun=a.ambito==='Gatera';
    lista.append(boton('Volver sin aprobar',()=>{revisando=false;return buscar(true);}),el('h3',a.nombre));
+   lista.tabIndex=-1;lista.focus({preventScroll:true});lista.scrollIntoView({block:'start'});
    if(!comun)lista.append(el('p',[a.x.codigo,a.x.direccion].filter(Boolean).join(' · ')));
    try{
      if(a.anterior){
@@ -110,8 +130,8 @@ if(host&&tecnico()){
      if(!ident)throw Error('Vuelve a la bandeja y vincula primero tu certificado.');
      if(!ident.publica)throw Error('Falta vincular la clave de aprobación de RitaQ.');
      if(!lista.contains(nuevo))return;
-     const aviso=el('p',comun?'Una firma para todo lo que ves aquí. Se reutiliza en cualquier instalación mientras el contenido sea idéntico.':'Solo se firman las aportaciones mostradas para esta instalación.');
-     const ok=boton(comun?'Firmar novedades de la Gatera':'OK · Firmar aportaciones',async()=>{
+     const aviso=el('p',comun?'Solo se firma la selección mostrada. Los demás contenidos pendientes quedan sin aprobar.':'Solo se firman las aportaciones mostradas para esta instalación.');
+     const ok=boton(comun?'Firmar '+(a.cambios[0].riesgo?'riesgos de ':'')+a.cambios[0].doc.codigo:'OK · Firmar aportaciones',async()=>{
        if(trabajando||!tecnico()||!lista.contains(nuevo)||!confirm('¿Confirmas la revisión de '+a.nombre+'?'))return;
        trabajando=true;lista.inert=true;aviso.textContent='Guardando la conformidad…';
        try{
@@ -127,7 +147,7 @@ if(host&&tecnico()){
  }
  async function buscar(manual=false,firmado=null){
    if(alta||trabajando||revisando||!tecnico()||document.hidden&&!manual)return;
-   trabajando=true;abrir.textContent=tituloBandeja+' · Comprobando…';lista.inert=true;
+   trabajando=true;alerta.inert=true;abrir.textContent=tituloBandeja+' · Comprobando…';lista.inert=true;
    estado.textContent='Consultando revisiones…';
    const avisos=[],fallos=[];
    const control=new AbortController(),signal=control.signal;
@@ -194,7 +214,7 @@ if(host&&tecnico()){
        const fila=el('article'),n=a.cambios.filter(x=>x.riesgo).length;
        fila.append(el('strong',a.nombre),el('p','Elementos nuevos o modificados · '+(a.cambios.length-n)+' / Riesgos · '+n));
        if(a.espera===true)fila.append(el('p','También hay contenido común pendiente de firma.'));
-       fila.append(boton(a.ambito==='Gatera'?'Revisar contenido común':'Revisar aportaciones',()=>revisar(a)));lista.append(fila);
+       opcionesRevision(fila,a);lista.append(fila);
      }
      if(firmado)acuse.scrollIntoView?.({block:'center'});
      if(firmado&&firmado.ambito!=='Gatera')try{
@@ -209,7 +229,7 @@ if(host&&tecnico()){
      resumen.textContent='';if(firmado)acuse.textContent='No se ha podido confirmar el resultado. Actualiza los avisos antes de repetir la firma.';
      estado.textContent='No se pudieron comprobar los avisos. '+e.message;
    }
-   finally{clearTimeout(limite);detener.hidden=true;parada=null;lista.inert=false;trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
+   finally{alerta.inert=false;clearTimeout(limite);detener.hidden=true;parada=null;lista.inert=false;trabajando=false;if(actualizar&&!alta){actualizar=false;await buscar(true);}}
  }
  window.addEventListener('ritaq-conformidad',()=>{if(trabajando||alta)actualizar=true;else buscar(true);});
  configurar().then(()=>buscar(true)).catch(e=>{estado.textContent=e.message;notificar([],[e.message]);});setInterval(()=>buscar(),180000);
