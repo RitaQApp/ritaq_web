@@ -1,8 +1,9 @@
+import {ordenar} from './orden-pau.js';
 import {indice,maestro} from '../herramientas/datos.js';
 import {resultados} from '../herramientas/motor.js';
 
 export function ordenPlan(centro){
- return [...(centro.plan?.elementos||[])].sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'es',{numeric:true}));
+ return ordenar(centro.plan?.elementos||[]);
 }
 function hayContenido(x){
  return x.children?.some(b=>b.tipo==='texto'&&b.texto?.trim()||b.tipo==='tabla'&&b.filas?.length||b.tipo==='imagen'&&b.imagen||hayContenido(b));
