@@ -1,3 +1,4 @@
+import {numerador,rotulo,etiqueta,posicion} from './orden-pau.js';
 import {el,boton} from '../profesionales/datos.js?v=16';
 import {resultados,informe} from '../herramientas/motor.js';
 
@@ -19,9 +20,9 @@ export function tituloPublico(doc){
 // Un contador por documento visible. Los subniveles pertenecen a su encabezado.
 export function lector(destino,raiz={prefijo:'',n:0}){
   function titulo(p,nivel,texto){
-    const numero=nivel.prefijo+(++nivel.n);
-    p.append(el(nivel===raiz?'h2':'h3',numero+'. '+texto));
-    return {prefijo:numero+'.',n:0};
+    const numero=nivel.siguiente?nivel.siguiente():nivel.subnivel?nivel.subnivel():nivel.prefijo+(++nivel.n);
+    p.append(el(nivel===raiz||nivel.siguiente?'h2':'h3',rotulo(numero,texto)));
+    return {prefijo:numero?numero+'.':'',n:0,subnivel:nivel.siguiente};
   }
   function bloques(p,doc,nivel){
     for(const b of doc.children||[]){
@@ -48,13 +49,14 @@ export function lector(destino,raiz={prefijo:'',n:0}){
   return {
     organizacion(t){titulo(destino,raiz,'Información de la Organización');destino.append(t);},
     mostrar(doc,anexos,soloPlan=false){
-      bloques(destino,doc,raiz);
+      const nivel=soloPlan?{siguiente:numerador(doc)}:raiz;
+      bloques(destino,doc,nivel);
       for(const e of resultados(doc)){
         if(soloPlan&&e.sistema!=='Autoprotección')continue;
         if(anexos&&!anexos.some(a=>a.e===e&&a.check.checked))continue;
         const caja=el('div');informe(caja,doc,e);
         caja.querySelector('h3')?.remove();
-        titulo(destino,raiz,soloPlan?'Evaluación de riesgos':'Evaluación de riesgos · '+e.sistema);
+        titulo(destino,nivel,soloPlan?'Evaluación de riesgos':'Evaluación de riesgos · '+e.sistema);
         destino.append(caja);
       }
     }
@@ -103,7 +105,7 @@ export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir,firmados){
       vista.replaceChildren();
       for(const doc of ordenados){
         const d=el('details'),art=el('article');
-        d.append(el('summary',tituloPublico(doc)||'Contenido sin encabezado'));
+        d.append(el('summary',rotulo(etiqueta(posicion(doc)),tituloPublico(doc)||'Contenido sin encabezado')));
         try{lector(art).mostrar(doc,null,true);d.append(art);}
         catch{d.append(el('p','No se ha podido mostrar este contenido.'));}
         vista.append(d);
