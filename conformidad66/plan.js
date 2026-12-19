@@ -29,6 +29,13 @@ const ini='0 .125 .376',teal='0 .42 .45',red='.71 .035 .11';
 function txt(s,x,y,z=12,color=ini,vertical=false){
  return 'BT /F '+z+' Tf '+color+' rg '+(vertical?'0 1 -1 0':'1 0 0 1')+' '+num(x)+' '+num(y)+' Tm <'+cod(s)+'> Tj ET\n';
 }
+function justificado(s,x,y,z,w,ultimo,color=ini){
+ const partes=s.split(' '),n=partes.length-1;
+ if(ultimo||!n)return txt(s,x,y,z,color);
+ const ajuste=num((ancho(s,z)-w)*1000/z/n);
+ const trozos=partes.map((t,i)=>'<'+cod(t+(i<n?' ':''))+'>').join(' '+ajuste+' ');
+ return 'BT /F '+z+' Tf '+color+' rg 1 0 0 1 '+num(x)+' '+num(y)+' Tm ['+trozos+'] TJ ET\n';
+}
 const rect=(x,y,w,h,stroke,fill='1 1 1')=>'q '+fill+' rg '+stroke+' RG .65 w '+[x,y,w,h].map(num).join(' ')+' re B Q\n';
 const flujo=(b,k='')=>unir('<< '+k+' /Length '+b.length+' >>\nstream\n',b,'\nendstream');
 function fuente(add){
@@ -46,7 +53,7 @@ function fuente(add){
 }
 const W=490,X=70;
 const limpiar=s=>String(s||'').trim().replace(/^AUT-\d+\s*[.·:\-–—]*\s*/i,'').replace(/^(?:cap[ií]tulo\s+|apartado\s+)?\d+(?:\.\d+)*(?:\.\s*[-–—]?|[):–—-])\s+(?=\S)/i,'').replace(/^\d+(?:\.\d+)+\s+(?=\S)/,'');
-export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
+export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=null){
  if(!['firmado','pendiente','error'].includes(estado))throw Error('Estado de firma incorrecto.');
  const obj=[null,null,null],add=b=>obj.push(b)-1,font=fuente(add);
  const imgs=new Map();
@@ -69,11 +76,13 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
  const cuerpo=[''],indice=[];let y=top;
  const poner=s=>{cuerpo[cuerpo.length-1]+=s;};
  function espacio(h){if(y-h<55){cuerpo.push('');y=top;}}
- function parrafo(t){for(const l of lineas(t,W,12)){espacio(15);y-=15;poner(txt(l,X,y));}y-=5;}
+ function parrafo(t){for(const p of String(t??'').split(/\r?\n/)){
+   const ls=lineas(p,W,12);ls.forEach((l,i)=>{espacio(15);y-=15;poner(justificado(l,X,y,12,W,i===ls.length-1));});
+  }y-=5;}
  function titulo(t,n){
   const num=n.pref+(++n.i),s=num+'. '+t,z=n.pref?13:15;
   const ls=lineas(s,W,z);espacio(ls.length*18+34);y-=6;indice.push({s,p:cuerpo.length});
-  for(const l of ls){espacio(18);y-=18;poner(txt(l,X,y,z,teal));}
+  ls.forEach((l,i)=>{espacio(18);y-=18;poner(justificado(l,X,y,z,W,i===ls.length-1,teal));});
   y-=5;return {i:0,pref:num+'.'};
  }
  function tabla(filas,riesgos=false){
@@ -91,7 +100,7 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
     ws.forEach((w,j)=>{
      const bg=header?'.84 .93 .94':j===3&&color?color.bg:'1 1 1';
      poner(rect(left,y-h,w,h,j===3&&color?color.fg:'.66 .78 .8',bg));
-     ls[j].slice(i,i+n).forEach((l,k)=>poner(txt(l,left+3,y-12-12*k,10)));
+     ls[j].slice(i,i+n).forEach((l,k)=>poner(justificado(l,left+3,y-12-12*k,10,w-7,i+k===ls[j].length-1)));
      left+=w;
     });
     y-=h;resto-=n;i+=n;
@@ -130,7 +139,7 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
  let portada='',pos=top;
  function aviso(s,color,bg){
   const ls=lineas(s,W-18,10),h=ls.length*12+14;
-  portada+=rect(X,pos-h,W,h,color,bg)+ls.map((l,i)=>txt(l,X+9,pos-16-12*i,10,color)).join('');pos-=h+8;
+  portada+=rect(X,pos-h,W,h,color,bg)+ls.map((l,i)=>justificado(l,X+9,pos-16-12*i,10,W-18,i===ls.length-1,color)).join('');pos-=h+8;
  }
  if(parcial)aviso('EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Recoge solo parte del contenido de esta instalación y no sustituye al plan completo.',red,'1 .95 .95');
  aviso('COPIA NO CONTROLADA. Este documento corresponde a la revisión indicada. Una copia descargada no se actualiza al cambiar los datos. Esta indicación no implica que sea un borrador ni que carezca de validez. Consulta en RitaQ la versión vigente.',ini,'.95 .98 1');
@@ -138,8 +147,27 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
  function lateral(cargo,persona,y){
   portada+=rect(21,y,34,302,red)+txt(cargo,34,y+8,9,red,true)+txt(persona,47,y+8,Math.min(10,Math.floor(2840/Math.max(1,ancho(persona,10)))),red,true);
  }
- lateral(({firmado:'FIRMADO ELECTRÓNICAMENTE',pendiente:'PENDIENTE DE FIRMA',error:'ERROR DE FIRMA'})[estado]+' · TÉCNICO DE PREVENCIÓN',x.conformidad.tecnico,425);
- if(dir)lateral('ESPACIO PARA FIRMA · DIRECCIÓN',dir,110);
+ const esALS=x.conformidad.certificado==='1a71cf1e129ea94b425ef47c0e4e92c9dfb736d9a7248c060c820bf604848a9b' && String(x.conformidad.tecnico).trim().toUpperCase()==='ALS';
+ const tecnico=esALS?'Ángel Miguel de Llaguno Sahuquillo':x.conformidad.tecnico;
+ if(estado==='firmado'&&esALS){
+  const momento=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(fecha));
+  const parte=k=>momento.find(p=>p.type===k).value;
+  const hora=parte('day')+'/'+parte('month')+'/'+parte('year')+' · '+parte('hour')+':'+parte('minute')+' h';
+  const alto=arte?(dir?302:410):(dir?398:494),base=816-alto;
+  const sello=(s,x,z)=>{z=Math.min(z,(alto-20)*10/ancho(s,10));return txt(s,x,base+(alto-ancho(s,z))/2,z,red,true)};
+  portada+=rect(21,base,34,alto,red)
+   +sello('FIRMADO ELECTRÓNICAMENTE · '+tecnico,34,10.5)
+   +sello('Técnico de Prevención · '+hora+' · Certificado emitido por la FNMT',47,10);
+  if(arte&&!dir){
+   const codigo=await foto(arte.codigo),firma=await foto(arte.firma);
+   const cw=26,ch=cw*codigo.h/codigo.w,cy=base-76-ch;
+   const fw=Math.min(58,72*firma.w/firma.h),fh=fw*firma.h/firma.w;
+   portada+=draw(codigo,38-cw/2,cy,cw,ch)+draw(firma,38-fw/2,base-73,fw,fh);
+  }
+ }else{
+  lateral(({firmado:'FIRMADO ELECTRÓNICAMENTE',pendiente:'PENDIENTE DE FIRMA',error:'ERROR DE FIRMA'})[estado]+' · TÉCNICO DE PREVENCIÓN',tecnico,514);
+ }
+ if(dir)lateral('ESPACIO PARA FIRMA · DIRECCIÓN',dir,estado==='firmado'&&esALS?(arte?199:103):110);
  const portadas=[portada+txt('Índice',X,pos-22,16,teal)];pos-=34;
  if(!indice.length)indice.push({s:'Contenido seleccionado',p:1});
  const filas=[];
@@ -164,7 +192,9 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
  const paginas=[...portadas,...cuerpo],ids=[];
  const recursos='<< /Font << /F '+ref(font)+' >> /XObject << '+[...imgs.values()].map(im=>'/I'+im.id+' '+ref(im.id)).join(' ')+' >> >>';
  paginas.forEach((s,i)=>{
-  const contenido=add(flujo(enc(cab+s+txt('Página '+(i+1)+' de '+paginas.length,473,29,10))));
+  const pag='Página '+(i+1)+' de '+paginas.length,marca='powered by RitaQ.es';
+  const pie=txt(pag,X+W-ancho(pag,10),33,10)+txt(marca,X+W-ancho(marca,9),20,9,teal);
+  const contenido=add(flujo(enc(cab+s+pie)));
   ids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources '+recursos+' /Contents '+ref(contenido)+' >>'));
  });
  obj[1]='<< /Type /Catalog /Pages 2 0 R >>';
@@ -176,3 +206,4 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente'){
  partes.push(enc('xref\n0 '+obj.length+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+total+'\n%%EOF\n'));
  return unir(...partes);
 }
+
