@@ -24,9 +24,15 @@ export async function documentacion(area,c,id,volver){
    datos={...original,instalaciones:registro.instalaciones};
    try{
      const r=await sincronizar(ruta,id);
-     status.textContent=r.lista.length?'Guardado en Dropbox. Hay contenidos pendientes de conformidad.':'Guardado en Dropbox. Visor actualizado.';
+     const pendientes=r.lista.map(a=>{
+       const codigos=[...new Set(a.cambios.map(i=>i.doc.codigo||i.doc.titulo))];
+       return a.x.nombre+' · '+codigos.join(', ');
+     });
+     status.textContent=pendientes.length||r.espera
+       ?'Asignación guardada. Publicación pendiente de conformidad en Gatera. '+pendientes.join(' / ')+' Usuarios y el PDF conservan la última versión aprobada.'
+       :'Guardado en Dropbox. Visor actualizado.';
    }catch(e){status.textContent='Guardado en Dropbox. Publicación pendiente. '+e.message;}
-
+   status.scrollIntoView({block:'center'});
  }
  async function save(elementos){
    const nuevoRegistro={...original,elementos};
