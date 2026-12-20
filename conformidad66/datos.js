@@ -180,10 +180,44 @@ export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  }
  return {lista,espera};
 }
+// Verificar el capítulo seleccionado sin depender de documentos ajenos.
+async function catalogoElemento(id){
+ const [b,indiceActual]=await Promise.all([base(),listar('09')]);
+ const filas=indiceActual.filter(f=>f.id===id);
+ if(filas.length!==1)throw Error('El elemento ya no figura de forma única en el índice.');
+ const doc=await documento(filas[0].path_lower);
+ if(!doc||doc.id!==id||doc.family!=='09')throw Error('El elemento no coincide con el índice.');
+ const items=await piezas({...doc,evaluaciones:[]},true);
+ const cambios=items.filter(i=>!b.comunes.has('Gatera:'+i.clave));
+ return {...b,cambios,ambito:'Gatera',claveActual:items[0].clave};
+}
+async function registrarElemento(a,ident,declaracion,firma){
+ const item=a.cambios[0],clave=item.clave;
+ let fallo;
+ for(let intento=0;intento<2;intento++){
+  const b=await catalogoElemento(item.doc.id);
+  if(!tecnico()||firma.certificado!==ident.certificado||b.ident?.certificado!==ident.certificado||b.ident.nombre!==ident.nombre)throw Error('Certificado diferente del vinculado.');
+  if(b.claveActual!==clave)throw Error('El elemento ha cambiado. Revisa la versión actual.');
+  if(b.comunes.has('Gatera:'+clave))return;
+  const {datos,rev}=b.archivo;
+  try{
+   await guardar(globales,{...datos,firmas:[...datos.firmas,{declaracion,...firma}]},rev);
+   fallo=null;
+  }catch(e){fallo=e;}
+  // Si se perdió la respuesta, comprobar antes de reintentar con la misma autorización.
+  let comprobacion;
+  try{comprobacion=await base();}catch(e){fallo=e;continue;}
+  if(comprobacion.comunes.has('Gatera:'+clave))return;
+ }
+ throw Error('No se confirmó la escritura en Dropbox. '+(fallo?.message||'Actualiza los avisos.'));
+}
 export async function aprobar(a,ident){
  if(!tecnico()||!ident||!a.cambios.length)throw Error('Comprueba el acceso, el certificado y los cambios.');
  const declaracion={version,accion,nombre:ident.nombre,usuario:'ALS',fecha:new Date().toISOString(),ambito:a.ambito,claves:conjunto(a.cambios)};
  const firma=await firmar(declaracion);
+ if(a.ambito==='Gatera'&&a.origenGuardado&&a.cambios.length===1&&!a.cambios[0].riesgo){
+  return registrarElemento(a,ident,declaracion,firma);
+ }
  const b=await catalogo();
  if(!tecnico()||firma.certificado!==ident.certificado||b.ident?.certificado!==ident.certificado||b.ident.nombre!==ident.nombre)throw Error('Certificado diferente del vinculado.');
  let actual=b,archivo=b.archivo,ruta=globales;
@@ -211,15 +245,17 @@ export async function firmarOrigen(origen,herramienta){
    guardadas.push(...ps.filter(i=>i.riesgo));
   }
  }else guardadas.push(...(await piezas({...origen,evaluaciones:[]},true)).filter(i=>!i.riesgo));
- const g=await catalogo(),claves=new Set(conjunto(guardadas));
+ const g=herramienta?await catalogo():await catalogoElemento(origen.id),claves=new Set(conjunto(guardadas));
  const cambios=g.cambios.filter(i=>claves.has(i.clave));
  if([...claves].some(k=>!g.comunes.has('Gatera:'+k)&&!cambios.some(i=>i.clave===k)))throw Error('El catálogo ha cambiado. Revisa el contenido.');
+ if(!herramienta&&g.claveActual!==guardadas[0].clave)throw Error('El elemento ha cambiado. Vuelve a revisarlo.');
  if(!cambios.length)return 'Guardado. No hay cambios técnicos pendientes de firma.';
  if(!g.ident)throw Error('Incorpora primero tu certificado.');
  try{
  if(!confirm(herramienta?'¿Firmar ahora la conformidad de los riesgos de Autoprotección nuevos o modificados ('+cambios.length+')?':'¿Firmar la conformidad de este elemento para todas las instalaciones?'))return 'Guardado sin aprobar. La nueva versión queda pendiente.';
 
  await aprobar({...g,cambios,origenGuardado:true},g.ident);
+ if(!herramienta)return 'Guardado y firmado. Conformidad verificada en Dropbox.';
  const b=await base();
  if(cambios.some(i=>!b.comunes.has('Gatera:'+i.clave)))throw Error('No se pudo verificar el registro de conformidad.');
  return 'Guardado y firmado. La conformidad se reutiliza en todas las instalaciones.';
