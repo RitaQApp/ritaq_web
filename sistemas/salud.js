@@ -35,8 +35,19 @@ export function iniciarSalud(){
  </section>
  <section hidden id="menuEspecificosPAU">
    <h2 tabindex="-1" id="tituloEspecificosPAU">Autoprotección · Elementos específicos</h2>
-   <p>Todavía no hay formularios definidos. Las consultoras los cumplimentarán en Profesionales para cada instalación.</p>
+   <div class="tilesSalud">
+     <button type="button" id="capitulo1PAU">1. Identificación de titulares y emplazamiento</button>
+     <button type="button" id="capitulo2PAU">2. Descripción de la actividad y del medio físico</button>
+     <button type="button" id="capitulo4PAU">4. Medidas y medios de autoprotección</button>
+     <button type="button" id="capitulo5PAU">5. Mantenimiento de instalaciones y equipos</button>
+     <button type="button" id="planosPAU">PLANOS</button>
+   </div>
    <button id="volverEspecificosPAU" type="button">Volver</button>
+ </section>
+ <section hidden id="detalleEspecificoPAU">
+   <h2 tabindex="-1" id="tituloDetallePAU"></h2>
+   <p>Este apartado todavía no tiene contenido.</p>
+   <button id="volverDetallePAU" type="button">Volver</button>
  </section>
  <section hidden id="menuPAU">
    <h2 tabindex="-1" id="tituloPAU">Autoprotección</h2>
@@ -47,6 +58,7 @@ export function iniciarSalud(){
  .tilesSalud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  .tilesSalud button{width:100%;min-height:115px;height:auto;padding:10px;overflow-wrap:anywhere;margin:0;font-size:21px;color:#b50000;background:rgba(204,0,0,.30);border:1px solid #cc0000;cursor:pointer}
  .tilesSalud button:hover,.tilesSalud button:focus-visible{background:rgba(204,0,0,.38)}
+ #planosPAU{grid-column:1 / -1}
  #incidenciasSalud{color:var(--azul);border-color:var(--azul);background:rgba(0,32,96,.30)}
  #incidenciasSalud:hover,#incidenciasSalud:focus-visible{background:rgba(0,32,96,.38)}
  @media(max-width:540px){.tilesSalud{grid-template-columns:1fr}.tilesSalud button{min-height:75px;font-size:19px}}
@@ -77,6 +89,13 @@ export function iniciarSalud(){
      seccion.hidden=true;
      origen.hidden=false;
      boton.focus();
+   };
+ }
+ for(const key of ['capitulo1PAU','capitulo2PAU','capitulo4PAU','capitulo5PAU','planosPAU']){
+   const boton=id(key);
+   boton.onclick=()=>{
+     id('tituloDetallePAU').textContent=boton.textContent;
+     abrirApartado(id('menuEspecificosPAU'),boton,id('detalleEspecificoPAU'),id('tituloDetallePAU'),id('volverDetallePAU'));
    };
  }
  const salud=id('menuSalud');
