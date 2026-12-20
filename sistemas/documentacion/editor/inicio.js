@@ -86,10 +86,20 @@ export function montar(root=document.getElementById('menuDocumentacion')){
  if(valor)doc.posicionPlan=valor;else delete doc.posicionPlan;
  if(!posicion(doc))throw Error('Indica la posición de este elemento en el plan.');
  }
- const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
- try{const m=await import('../../../conformidad66/datos.js?v=75');message=await m.firmarOrigen(target,false);}
- catch(e){message='Guardado. No se ha confirmado la firma del elemento. '+e.message;}
+ const classification=await clasificar(doc);if(!classification)return;const target={...doc,id:copy?crypto.randomUUID():doc.id,clasificacion:classification,estado:'definitivo'};delete target.originalDefinitivo;delete target.ultimaGrabacion;status.textContent='Guardando '+target.codigo+' en Dropbox…';
+ await grabar(target);dirty=false;try{await borrarBorrador(doc);message='Elemento definitivo guardado.';}catch(e){message='Definitivo guardado; borrador pendiente de retirar: '+e.message;}if(target.family==='09'&&window.usuarioActivo?.()?.usuario?.toUpperCase()==='ALS'){
+ const protegerSalida=e=>{e.preventDefault();e.returnValue='';};
+ window.addEventListener('beforeunload',protegerSalida);
+ status.textContent=target.codigo+' guardado. Falta confirmar la firma en Dropbox. Mantén abierta esta página.';
+ status.scrollIntoView({block:'center'});
+ try{
+  const m=await import('../../../conformidad66/datos.js?v=100');
+  const resultado=await m.firmarOrigen(target,false);
+  message=target.codigo+' · '+resultado;
+  if(!resultado.startsWith('Guardado y firmado.')&&!resultado.startsWith('Guardado. No hay cambios técnicos pendientes'))message+=' Revisa los avisos de Gatera antes de asignarlo.';
+ }catch(e){message=target.codigo+' guardado. Firma sin confirmar. '+e.message+' Comprueba los avisos de Gatera antes de salir.';}
+ finally{window.removeEventListener('beforeunload',protegerSalida);}
  }mode='finals';});}
- function finish(copy){save(copy).then(()=>{if(mode==='finals')paint();});}
+ function finish(copy){save(copy).then(()=>{if(mode==='finals'){paint();host.querySelector('[role=status]')?.scrollIntoView({block:'center'});}});}
  btn(host,original?'GUARDAR MODIFICACIONES':'GUARDAR ELEMENTO DEFINITIVO',()=>finish(false));if(original)btn(host,'GUARDAR COMO NUEVO ELEMENTO',()=>finish(true));
  }paint();});}
