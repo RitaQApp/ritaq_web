@@ -2,7 +2,7 @@ import {panelTipos} from './tipos.js?v=75';
 import {conLimite} from './emision.js?v=75';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,aprobar,identidad} from './datos.js?v=100';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,aprobar,identidad} from './datos.js?v=115';
 import {lector} from '../usuarios/lectura.js?v=73';
 
 const host=document.getElementById('revisiones64');
@@ -201,7 +201,7 @@ if(host&&tecnico()){
        activos.add(nombre);progreso();
        const local=new AbortController();
        try{
-        const r=await acotar(sincronizar(rutaCliente(co,c),co.id,g,local.signal,lecturas),18000,'Instalaciones',local);
+        const r=await acotar(sincronizar(rutaCliente(co,c),co.id,g,local.signal,lecturas),60000,'Instalaciones',local);
         for(const a of r.lista)avisos.push({...a,co,nombre:nombre+' · '+a.x.nombre});
        }catch(e){fallos.push(nombre+' · '+e.message);}
        finally{hechos++;activos.delete(nombre);progreso();}
