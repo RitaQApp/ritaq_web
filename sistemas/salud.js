@@ -113,15 +113,15 @@ export function iniciarSalud(){
      reabrirFormulario=iniciarFormulario(panel,volver);
    }catch(e){panel.textContent='No se pudo abrir el diseñador. '+e.message;volver.disabled=false;}
  };
- id('capitulo2PAU').onclick=async()=>{
+ for(const key of ['capitulo2PAU','planosPAU'])id(key).onclick=async()=>{
    const p=id('pau2'),v=id('volverFormulario2');
-   abrirApartado(id('menuEspecificosPAU'),id('capitulo2PAU'),id('disenarCapitulo2'),id('tituloFormulario2'),v);
+   abrirApartado(id('menuEspecificosPAU'),id(key),id('disenarCapitulo2'),id('tituloFormulario2'),v);
    p.textContent='Abriendo el editor…';v.disabled=true;
-   try{await abrirCapituloDos(p,v);}
+   try{await abrirCapituloDos(p,v,key==='planosPAU');}
    catch(e){p.textContent='No se pudo cargar el capítulo 2. '+e.message;}
    finally{v.disabled=false;}
  };
- for(const key of ['capitulo4PAU','capitulo5PAU','planosPAU']){
+ for(const key of ['capitulo4PAU','capitulo5PAU']){
    const boton=id(key);
    boton.onclick=()=>{
      id('tituloDetallePAU').textContent=boton.textContent;
@@ -156,270 +156,246 @@ export function iniciarSalud(){
 }
 
 import {leer,guardar} from '../profesionales/datos.js?v=16';
-async function abrirCapituloDos(panel2,volver2){
-// Lectura local de un intervalo de Word. No se ejecutan macros ni vínculos externos.
-const nombre=n=>n.localName;
-const todos=(n,t)=>Array.from(n.getElementsByTagNameNS('*',t));
-const attr=(n,k)=>Array.from(n?.attributes||[]).find(a=>a.localName===k)?.value;
-const dec=new TextDecoder();
-function paquete(buffer){
- const v=new DataView(buffer),u=i=>v.getUint16(i,true),l=i=>v.getUint32(i,true);
- let i=v.byteLength-22;
- while(i>=0&&l(i)!==0x06054b50)i--;
- if(i<0||u(i+10)>12000)throw Error('Elige un DOCX válido.');
- let p=l(i+16),total=0;
- const entradas=new Map();
- for(let j=0;j<u(i+10);j++){
-  if(l(p)!==0x02014b50)throw Error('Índice de Word incorrecto.');
-  const ruta=dec.decode(new Uint8Array(buffer,p+46,u(p+28)));
-  entradas.set(ruta,{offset:l(p+42),method:u(p+10),len:l(p+20),size:l(p+24)});
-  p+=46+u(p+28)+u(p+30)+u(p+32);
+const archivo2='09_PLANTILLA_PAU_2.json';
+const tipos2={plano:'Plano del anexo',texto:'Texto variable',fijo:'Texto común',ficha:'Ficha de datos',tabla:'Tabla de filas variables',imagen:'Imágenes y pies de foto'};
+const modalidades2={comun:'Común',opcional:'Opcional',condicional:'Si procede'};
+function modelo2(){
+ const bloque=(id,tipo,nombre,modo='comun',repetible=false,campos='')=>({
+  id,tipo,nombre,modo,repetible,contenido:'',
+  campos:campos?campos.split('|').map((s,i)=>({id:id+'-c'+i,nombre:s.replace(/^\?/,''),
+    modo:s.startsWith('?')?'condicional':'comun',tipo:'texto',origen:''})):[]
+ });
+ const txt=(id,n,m,r)=>bloque(id,'texto',n,m,r);
+ const plano=(id,n)=>bloque(id,'plano',n,'condicional',true);
+ const fotos=(id,n)=>bloque(id,'imagen',n,'opcional',true);
+ const tabla=(id,n,c,m='condicional')=>bloque(id,'tabla',n,m,true,c);
+ const apart=(id,nombre,...bloques)=>({id,nombre,modo:'comun',repetible:false,bloques});
+ const ficha=bloque('datos','ficha','Datos generales','comun',false,'Ubicación|Uso principal|?Plantas sobre rasante|?Plantas bajo rasante|?Altura de evacuación descendente (m)|?Altura de evacuación ascendente (m)|?Superficie construida (m²)|?Superficie exterior (m²)');
+ ficha.campos[0].origen='instalacion.direccion';
+ ficha.campos.slice(2).forEach(c=>c.tipo='numero');
+ return {version:1,capitulo:'2',revision:0,anexo:{titulo:'Planos',posicionPlan:'P1',origen:'2',orden:'primeraReferencia',capitulo:{anchoPorcentaje:65,centrado:true,mostrarReferencia:true,mostrarTitulo:true},hoja:{ajuste:'pagina',orientacion:'automatica'},clave:'planoId'},apartados:[
+  apart('actividad','Descripción de las actividades desarrolladas',
+   txt('principal','Actividad principal, usos y funcionamiento'),
+   txt('otras','Actividades complementarias, temporales o estacionales','condicional',true),
+   tabla('periodos','Horarios y periodos de actividad','Actividad|Zona|Periodo|Horario|?Observaciones','opcional')),
+  apart('centro','Descripción del centro, dependencias e instalaciones',
+   ficha,txt('conjunto','Descripción del conjunto y distribución de espacios'),
+   tabla('zonas','Edificios, plantas y zonas','Zona o sector|?Edificio o pabellón|?Planta|?Superficie (m²)'),
+   txt('edificio','Descripción por edificio, pabellón o área exterior','condicional',true),
+   tabla('espacios','Espacios, superficies y ocupación','Zona|?Edificio|?Planta|Dependencia o espacio|?Superficie (m²)|Actividad|?Ocupación (personas)|?Peligros asociados','comun'),
+   plano('plantas','Distribución por edificios y plantas'),fotos('fotosCentro','Vistas del centro y sus dependencias'),
+   txt('construccion','Características constructivas y resistencia de materiales','condicional',true),
+   tabla('sectores','Sectores de incendio','Edificio|Sector|Plantas o zonas|?Superficie (m²)|?Compartimentación'),
+   txt('servicios','Instalaciones y servicios. Ubicación de cuadros y cortes de suministro','condicional',true),
+   plano('sectoresPlano','Sectores, instalaciones y medios de protección'),fotos('fotosServicios','Sectores, instalaciones y servicios')),
+  apart('usuarios','Clasificación y descripción de los usuarios',
+   txt('grupos','Tipos de usuarios, autonomía y necesidades de asistencia'),
+   tabla('ocupacion','Ocupación por colectivo o zona','Colectivo o zona|?Turno|?Ocupación media|?Ocupación máxima|?Necesidades de ayuda'),
+   txt('pernocta','Alojamiento, pernocta y ocupación nocturna','condicional')),
+  apart('entorno','Situación, emplazamiento y entorno',
+   txt('situacion','Situación y referencias de localización'),
+   plano('planoSituacion','Plano de situación y emplazamiento'),
+   txt('limites','Límites, colindantes y características del entorno'),
+   ...['Urbano','Rural','Industrial','Natural'].map(n=>txt('entorno-'+n,'Entorno '+n.toLowerCase(),'condicional')),
+   fotos('vistas','Fotografías del entorno')),
+  apart('accesos','Accesos y condiciones de accesibilidad para la ayuda externa',
+   txt('aproximacion','Vías de aproximación y acceso de los servicios de emergencia'),
+   txt('entrada','Accesos al recinto y a cada edificio','condicional',true),
+   tabla('cuadroAccesos','Cuadro de accesos','Acceso|Situación|?Edificio o fachada|?Ancho libre (m)|?Altura libre (m)|?Restricciones y maniobra'),
+   fotos('fotosAccesos','Fotografías de accesos y fachadas'),plano('planoAccesos','Accesos y zonas de maniobra')),
+  apart('evacuacion','Vías y condiciones de evacuación',
+   txt('recorridos','Recorridos, salidas y condiciones de evacuación','comun',true),
+   tabla('horizontal','Evacuación horizontal','?Edificio|?Planta|Puerta o salida|Zona|Vía de evacuación|Ocupación teórica|Ancho disponible (m)|?Ancho necesario (m)|?Capacidad|?Flujo teórico|Valoración'),
+   tabla('vertical','Evacuación vertical','?Edificio|Plantas|Escalera o rampa|?Sentido|Ocupación|Ancho útil (m)|?Capacidad|Valoración'),
+   txt('general','Evacuación general y confluencia de recorridos','condicional',true),
+   fotos('fotosEvac','Fotografías de recorridos y salidas'),plano('planoEvac','Vías y salidas de evacuación'),plano('otrosPlanos','Otros planos de la instalación'))
+ ]};
+}
+function validar2(d){
+ if(d?.version!==1||d.capitulo!=='2'||!Number.isSafeInteger(d.revision)||!d.apartados?.length)throw Error('Revisa la estructura del capítulo 2.');
+ const ids=new Set();
+ function revisar(x){
+  if(!x.id||ids.has(x.id)||!x.nombre?.trim()||!Object.hasOwn(modalidades2,x.modo))throw Error('Revisa el nombre y la configuración de cada apartado, bloque y campo.');
+  ids.add(x.id);
  }
- return async ruta=>{
-  const e=entradas.get(ruta);
-  if(!e||![0,8].includes(e.method)||e.size>45000000||(total+=e.size)>180000000)throw Error('Recurso de Word no disponible o demasiado grande: '+ruta);
-  const a=e.offset+30+u(e.offset+26)+u(e.offset+28);
-  const blob=new Blob([new Uint8Array(buffer,a,e.len)]);
-  if(!e.method)return blob;
-  const reader=blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-  const chunks=[];let size=0;
-  while(true){
-   const {done,value}=await reader.read();if(done)break;
-   if((size+=value.length)>e.size){await reader.cancel();throw Error('Tamaño de Word incorrecto.');}
-   chunks.push(value);
+ for(const a of d.apartados){
+  revisar(a);if(!a.bloques?.length)throw Error('Añade contenido en '+a.nombre);
+  for(const b of a.bloques){
+   revisar(b);if(!Object.hasOwn(tipos2,b.tipo))throw Error('Tipo de bloque desconocido.');
+   if(b.tipo==='fijo'&&!b.contenido.trim())throw Error('Falta el texto común de '+b.nombre);
+   if(['tabla','ficha'].includes(b.tipo)&&!b.campos?.length)throw Error('Añade campos en '+b.nombre);
+   b.campos.forEach(revisar);
   }
-  return new Blob(chunks);
- };
-}
-async function foto(blob){
- if(blob.size>30000000)throw Error('Imagen demasiado grande.');
- const im=await createImageBitmap(blob),k=Math.min(1,1800/Math.max(im.width,im.height));
- const c=document.createElement('canvas');c.width=Math.max(1,Math.round(k*im.width));c.height=Math.max(1,Math.round(k*im.height));
- const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);im.close();
- return c.toDataURL('image/jpeg',.9);
-}
-async function origen(ruta){
- if(!/^\/[^\\\n]+\.docx$/i.test(ruta)||ruta.includes('..'))throw Error('Indica la ruta completa del Word en Dropbox.');
- const arg=JSON.stringify({path:ruta}).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+await window.obtenerDropboxAccessToken(),'Dropbox-API-Arg':arg}});
- if(!r.ok)throw Error('Dropbox no ha podido abrir el Word ('+r.status+'). Comprueba la ruta.');
- return word(await r.arrayBuffer());
-}
-async function word(buffer){
- if(buffer.byteLength>90000000)throw Error('El Word supera 90 MB.');
- const leer=paquete(buffer);
- async function xml(path){
-  const doc=new DOMParser().parseFromString(await (await leer(path)).text(),'application/xml');
-  if(todos(doc,'parsererror').length)throw Error('Error XML de Word.');
-  return doc;
  }
- const doc=await xml('word/document.xml'),rels=await xml('word/_rels/document.xml.rels');
- const rutas=new Map(todos(rels,'Relationship').filter(x=>!attr(x,'TargetMode')).map(x=>[attr(x,'Id'),attr(x,'Target')]));
- const partes=[];
- function lineas(n){
-  const a=[];
-  function rec(e){
-   const t=nombre(e);
-   if(['del','moveFrom','instrText','pPr','rPr'].includes(t))return;
-   if(t==='AlternateContent'){if(e.firstElementChild)rec(e.firstElementChild);return;}
-   if(t==='t'&&e.prefix!=='a')a.push(e.textContent);
-   else if(t==='tab')a.push('\t');
-   else if(t==='br'||t==='cr')a.push('\n');
-   else if(['blip','imagedata'].includes(t))a.push({ref:attr(e,'embed')||attr(e,'id')});
-   else for(const child of e.children)rec(child);
+}
+// Almacenar cada imagen una sola vez por instalación. Los bloques conservan sus identificadores.
+export function componerPlanos2(d,recursos,enlaces){
+ const indice=new Map(),capitulo=new Map();
+ for(const a of d.apartados)for(const b of a.bloques){
+  if(b.tipo!=='plano')continue;
+  const refs=[];
+  for(const id of new Set(enlaces.get(b.id)||[])){
+   const r=recursos.get(id);
+   if(!r?.titulo?.trim()||!r.imagen||!(r.ancho>0&&r.alto>0))throw Error('Plano incompleto en '+b.nombre);
+   if(!indice.has(id))indice.set(id,{planoId:id,referencia:'P-'+String(indice.size+1).padStart(2,'0'),titulo:r.titulo,orientacion:r.ancho>r.alto?'horizontal':'vertical'});
+   refs.push(indice.get(id));
   }
-  rec(n);return a;
+  capitulo.set(b.id,refs);
  }
- function extraer(n){
-  if(nombre(n)==='tbl'){
-   const filas=[],imagenes=[],uniones=[];
-   for(const tr of Array.from(n.children).filter(x=>nombre(x)==='tr')){
-    const fila=[],span=[];
-    for(const tc of Array.from(tr.children).filter(x=>nombre(x)==='tc')){
-     const ps=todos(tc,'p').map(p=>lineas(p));
-     fila.push(ps.map(z=>z.filter(x=>typeof x==='string').join('').trim()).join('\n').trim());
-     const v=todos(tc,'vMerge')[0];
-     span.push({ancho:Number(attr(todos(tc,'gridSpan')[0],'val'))||1,vertical:v?(attr(v,'val')||'continue'):''});
-     for(const z of ps.flat())if(typeof z==='object')imagenes.push({...z,f:fila.length-1,r:filas.length});
+ return {capitulo,anexo:[...indice.values()]};
+}
+async function abrirCapituloDos(p,volver,anexo=false){
+ const el=(dest,t,s='',c='')=>{const x=document.createElement(t);x.textContent=s;x.className=c;dest.append(x);return x;};
+ p.replaceChildren();el(p,'style',`
+ .panel:has(#disenarCapitulo2:not([hidden])){width:min(1120px,100%);max-width:100%;margin:auto}
+ #pau2{text-align:left;overflow-wrap:anywhere;line-height:1.35}
+ #pau2 .barra{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+ #pau2 button{width:auto;min-height:36px;height:auto;padding:6px 12px;margin:0;font:inherit;background:#e8f4f4;color:#07555c;border:1px solid #008b95;border-radius:6px}
+ #pau2 button:hover,#pau2 .activo{background:#00767e;color:#fff}
+ #pau2 :is(input,textarea,select){margin:0;padding:7px;font:inherit;min-width:0;color:#002060;background:white;border:1px solid #8db9c1;border-radius:4px;width:auto;max-width:100%}
+ #pau2 input,#pau2 textarea{flex:1 1 200px}
+ #pau2 .caja{padding:10px 14px;border:1px solid #b0d1d2;border-radius:8px;margin:12px 0;background:white;min-width:0}
+ #pau2 .linea{padding:9px 0;border-bottom:1px solid #d6e5e5}
+ #pau2 .aviso{background:#edf7f6;color:#124c51;padding:10px;border-left:4px solid #008b95}
+ #pau2 .error{background:#fff1ef;color:#a21420;border-color:#a21420}
+ #pau2 .quitar{color:#981429;background:#fff3f1;border-color:#bb7676}
+ #pau2 .indice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:7px}
+ #pau2 .indice button{text-align:left;padding:10px}
+ #pau2 .hueco{border:1px dashed #7fa8aa;background:#f7fbfb;padding:12px;text-align:center;margin:10px auto}
+ #pau2 figure{text-align:center;margin:14px auto;max-width:100%}
+ #pau2 .hoja{padding:12px;box-shadow:0 1px 5px #00206044;margin:20px auto;background:white;break-before:page}
+ #pau2 table{border-collapse:collapse;width:100%;font-size:.94em}
+ #pau2 td,#pau2 th{padding:6px;border:1px solid #9dbbbf;text-align:left;min-width:75px}
+ #pau2 th{background:#dcf0f0}
+ #pau2 summary{cursor:pointer;font-weight:bold}
+ #pau2 h3,#pau2 h4{margin:12px 0 6px}
+ `);
+ const aviso=el(p,'p','','aviso');aviso.setAttribute('role','status');
+ const zona=el(p,'div');
+ const informar=(s,error=false)=>{aviso.textContent=s;aviso.className='aviso'+(error?' error':'');};
+ const btn=(dest,s,fn,c='')=>{const b=el(dest,'button',s,c);b.type='button';b.onclick=fn;return b;};
+ const barra=dest=>el(dest,'div','','barra');
+ let d,rev,i=0,dirty=false,busy=false,vista=anexo?'anexo':'diseno';
+ const marcar=()=>{dirty=true;informar('Cambios en la plantilla sin guardar');};
+ const cambio=fn=>{fn();marcar();pintar();};
+ function campo(dest,x,k,label,multi=false){
+  const z=el(dest,multi?'textarea':'input');z.setAttribute('aria-label',label);z.placeholder=label;z.value=x[k]||'';
+  if(multi)z.rows=4;
+  z.oninput=()=>{x[k]=z.value;marcar();};return z;
+ }
+ function lista(dest,x,k,opciones,label){
+  const z=el(dest,'select');z.setAttribute('aria-label',label);
+  for(const [v,t] of Object.entries(opciones))z.add(new Option(t,v));z.value=x[k];
+  z.onchange=()=>cambio(()=>x[k]=z.value);
+ }
+ function ordenar(dest,x,grupo,apartado=false){
+  const j=grupo.indexOf(x);
+  for(const n of [-1,1])if(grupo[j+n])btn(dest,n<0?'↑':'↓',()=>cambio(()=>{
+   [grupo[j],grupo[j+n]]=[grupo[j+n],grupo[j]];if(apartado)i=j+n;
+  })).title=n<0?'Subir':'Bajar';
+  if(!apartado||grupo.length>1)btn(dest,'Quitar',()=>{
+   if(confirm('¿Quitar de la plantilla «'+x.nombre+'»?'))cambio(()=>{grupo.splice(j,1);i=Math.min(i,d.apartados.length-1);});
+  },'quitar');
+ }
+ function base(nombre){return {id:crypto.randomUUID(),nombre,modo:'opcional'};}
+ function nuevoCampo(){return {...base('Nuevo campo'),tipo:'texto',origen:''};}
+ function editar(){
+  const idx=el(zona,'div','','indice');
+  d.apartados.forEach((a,j)=>btn(idx,'2.'+(j+1)+' · '+a.nombre,()=>{i=j;pintar();},j===i?'activo':''));
+  const a=d.apartados[i],cab=barra(zona);
+  el(cab,'strong','2.'+(i+1));campo(cab,a,'nombre','Nombre del apartado');
+  lista(cab,a,'modo',modalidades2,'Aplicación del apartado');ordenar(cab,a,d.apartados,true);
+  for(const b of a.bloques){
+   const box=el(zona,'div','','caja'),f=barra(box);
+   el(f,'strong',tipos2[b.tipo]);campo(f,b,'nombre','Título del bloque');
+   lista(f,b,'modo',modalidades2,'Aplicación del bloque');
+   if(['texto','ficha'].includes(b.tipo))btn(f,b.repetible?'Repetible':'Único',()=>cambio(()=>b.repetible=!b.repetible));
+   ordenar(f,b,a.bloques);
+   if(b.tipo==='fijo')campo(barra(box),b,'contenido','Texto común a todas las instalaciones',true);
+   if(b.tipo==='plano')el(box,'small','Profesionales podrá cargar o reutilizar un plano. Imagen al 65 % y referencia en el capítulo. La misma imagen a página completa en el anexo.');
+   if(b.tipo==='imagen')el(box,'small','Fotografías con pie de imagen en el capítulo. No se incluyen en el anexo de planos.');
+   if(b.tipo==='tabla'||b.tipo==='ficha'){
+    const det=el(box,'details');el(det,'summary',b.tipo==='tabla'?'Columnas · '+b.campos.length+' · Filas ampliables en Profesionales':'Campos · '+b.campos.length);
+    for(const c of b.campos){
+     const r=barra(det);campo(r,c,'nombre','Etiqueta');
+     lista(r,c,'tipo',{texto:'Texto',numero:'Número',booleano:'Sí / No'},'Tipo');
+     lista(r,c,'modo',modalidades2,'Aplicación del campo');
+     if(b.tipo==='ficha')lista(r,c,'origen',{'':'Manual','instalacion.nombre':'Nombre del centro','instalacion.direccion':'Dirección del centro'},'Origen');
+     ordenar(r,c,b.campos);
     }
-    if(fila.length){filas.push(fila);uniones.push(span);}
+    btn(det,b.tipo==='tabla'?'+ Columna':'+ Campo',()=>{const pos=Array.from(zona.querySelectorAll('details')).indexOf(det);b.campos.push(nuevoCampo());marcar();pintar();zona.querySelectorAll('details')[pos].open=true;});
    }
-   if(filas.length)partes.push({tipo:'tabla',filas,uniones,imagenes});
-  }else if(nombre(n)==='p'){
-   const estilo=attr(todos(n,'pStyle')[0],'val')||'';
-   let texto='';
-   function vaciar(){if(texto.trim())partes.push({tipo:'texto',texto:texto.trim(),estilo});texto='';}
-   for(const z of lineas(n))if(typeof z==='string')texto+=z;else{vaciar();partes.push({tipo:'imagen',...z});}
-   vaciar();
-  }else for(const c of n.children)extraer(c);
- }
- extraer(todos(doc,'body')[0]);
- const cache=new Map();
- async function imagen(ref){
-  const target=rutas.get(ref);
-  if(!target||!/^([/]word[/])?media[/][^/]+$/.test(target))throw Error('Imagen no incrustada en Word.');
-  if(!cache.has(ref))cache.set(ref,foto(await leer(target.startsWith('/')?target.slice(1):'word/'+target)));
-  return cache.get(ref);
- }
- async function importar(inicio,fin){
-  if(!(inicio>=0&&fin>inicio&&fin<=partes.length))throw Error('Revisa los límites del capítulo.');
-  const bloques=structuredClone(partes.slice(inicio,fin));
-  for(const b of bloques){
-   b.id=crypto.randomUUID();
-   if(b.tipo==='texto'&&(/^(Heading|T.tulo|Titulo|Encabezado)\d/i.test(b.estilo)||/^2\.\d+/.test(b.texto)))b.tipo='apartado';
-   if(b.tipo==='imagen'){b.imagen=await imagen(b.ref);delete b.ref;}
-   if(b.tipo==='tabla')for(const z of b.imagenes){z.imagen=await imagen(z.ref);delete z.ref;}
   }
-  return bloques;
+  const f=barra(zona);
+  for(const [tipo,n] of Object.entries(tipos2))btn(f,'+ '+n,()=>cambio(()=>a.bloques.push({...base(n),tipo,repetible:['imagen','plano','tabla'].includes(tipo),campos:['ficha','tabla'].includes(tipo)?[nuevoCampo()]:[],contenido:''})));
+  btn(barra(zona),'+ Apartado',()=>cambio(()=>{d.apartados.push({...base('Nuevo apartado'),repetible:false,bloques:[]});i=d.apartados.length-1;}));
  }
- return {partes,importar};
-}
-
-const archivo='09_FORMULARIO_PAU_2.json';
-const tipos={apartado:'Apartado',texto:'Texto',tabla:'Tabla',imagen:'Imagen'};
-const css=`
-.panel:has(#disenarCapitulo2:not([hidden])){width:min(1120px,100%);max-width:100%;margin:auto}
-#pau2{text-align:left;overflow-wrap:anywhere;line-height:1.35}
-#pau2 .fila{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0}
-#pau2 button{width:auto;height:auto;min-height:36px;margin:0;padding:6px 12px;font:inherit;background:#e1f3f3;color:#07555c;border:1px solid #008b95;border-radius:6px}
-#pau2 button:hover,#pau2 .principal{background:#00767e;color:white}
-#pau2 input,#pau2 textarea,#pau2 select{display:block;color:#002060;background:white;width:100%;min-width:0;margin:3px 0;padding:7px;font:inherit;border:1px solid #8db9c1;border-radius:4px}
-#pau2 .fila select{width:auto;max-width:100%}
-#pau2 section{padding:10px 14px;border:1px solid #b0d1d2;border-radius:9px;margin:12px 0;background:white;min-width:0}
-#pau2 summary{cursor:pointer;font-weight:bold}
-#pau2 img{display:block;width:65%;max-height:640px;object-fit:contain;margin:12px auto}
-#pau2 table{border-collapse:collapse;width:100%;font-size:.94em}
-#pau2 td{border:1px solid #9dbbbf;white-space:pre-wrap;padding:5px}
-#pau2 tr:first-child{background:#dcf0f0}
-#pau2 td textarea{min-width:118px}
-#pau2 .aviso{padding:10px;background:#eef7f7;border-left:4px solid #008b95}
-#pau2 p{white-space:pre-wrap}
-#pau2 .error{color:#9e1111;background:#fff0ed}
-#pau2 .borrar{color:#9e1111;background:#fff3f1;border-color:#bb7676}
-`;
-async function abrir(panel,volver){
- const add=(p,t,s='',c='')=>{const x=document.createElement(t);x.textContent=s;x.className=c;p.append(x);return x;};
- panel.replaceChildren();add(panel,'style',css);
- const aviso=add(panel,'div','Consultando Dropbox…','aviso');aviso.setAttribute('role','status');
- const zona=add(panel,'div'),tools=add(zona,'div'),body=add(zona,'div'),pie=add(zona,'div','', 'fila');
- let rev,datos={version:1,capitulo:'2',revision:0,estado:'borrador',bloques:[]},sucio=false,vista=false,busy=false;
- const estado=(s,error=false)=>{aviso.textContent=s;aviso.className='aviso'+(error?' error':'');};
- function cambiar(){sucio=true;estado('Cambios sin guardar · Solo Gatera');}
- const btn=(p,s,fn,c='')=>{const b=add(p,'button',s,c);b.type='button';b.onclick=async()=>{if(busy)return;try{await fn();}catch(e){estado(e.message,true);aviso.scrollIntoView({block:'center'});}};return b;};
- const fila=p=>add(p,'div','','fila');
- async function tarea(fn){
-  if(busy)return;
-  busy=zona.inert=volver.disabled=true;
-  try{await fn();}finally{busy=zona.inert=volver.disabled=false;}
- }
- function area(p,v,fn,label){
-  const x=add(p,'textarea');x.value=v||'';x.rows=Math.min(15,Math.max(2,x.value.split('\n').length,Math.ceil(x.value.length/95)));
-  x.setAttribute('aria-label',label);x.oninput=()=>{fn(x.value);cambiar();};return x;
- }
- function img(p,url){
-  if(!/^data:image\/(jpeg|png|webp);base64,/.test(url))throw Error('Imagen no válida.');
-  const i=add(p,'img');i.alt='Imagen del capítulo';i.src=url;i.loading='lazy';
- }
- function tabla(p,b){
-  const caja=add(p,'div');caja.style.overflowX='auto';const t=add(caja,'table'),prev=[];
-  b.filas.forEach((f,r)=>{
-   const tr=add(t,'tr');let col=0;
-   f.forEach((v,j)=>{
-    const u=b.uniones?.[r]?.[j],k=col;col+=u?.ancho||1;
-    const fotos=b.imagenes?.filter(x=>x.r===r&&x.f===j)||[];
-    if(u?.vertical==='continue'&&prev[k]&&!v&&!fotos.length){prev[k].rowSpan++;return;}
-    const td=add(tr,'td');td.colSpan=u?.ancho||1;prev[k]=td;
-    if(vista)td.textContent=v;else area(td,v,x=>f[j]=x,'Fila '+(r+1)+' columna '+(j+1));
-    for(const z of fotos)img(td,z.imagen);
-   });
-  });
-  if(!vista){
-   const f=fila(p);
-   btn(f,'+ Fila',()=>{b.filas.push(Array(Math.max(...b.filas.map(x=>x.length))).fill(''));actualizar(b);});
-   btn(f,'+ Columna',()=>{b.filas.forEach(x=>x.push(''));actualizar(b);});
-   if(b.filas.length>1)btn(f,'Quitar última fila',()=>{if(confirm('¿Eliminar la última fila con su contenido?')){b.filas.pop();b.uniones?.splice(b.filas.length);b.imagenes=b.imagenes?.filter(z=>z.r<b.filas.length)||[];actualizar(b);}});
+ function mostrar(){
+  const recursos=new Map(),enlaces=new Map();
+  for(const a of d.apartados)for(const b of a.bloques)if(b.tipo==='plano'){
+   recursos.set(b.id,{titulo:b.nombre,imagen:'muestra',ancho:4,alto:3});enlaces.set(b.id,[b.id]);
+  }
+  const planos=componerPlanos2(d,recursos,enlaces);
+  function figura(dest,r,grande){
+   const f=el(dest,'figure','',grande?'hoja':'');f.style.width=grande?'100%':d.anexo.capitulo.anchoPorcentaje+'%';
+   const recurso=recursos.get(r.planoId);
+   if(recurso.imagen!=='muestra'){
+    const im=el(f,'img');im.alt=r.titulo;im.src=recurso.imagen;im.style.cssText='display:block;width:100%;object-fit:contain;max-height:'+(grande?(r.orientacion==='horizontal'?'180mm':'265mm'):'130mm');
+   }else{
+   const marco=el(f,'div','Espacio para el plano · '+(grande?'Página completa':'Imagen reducida'),'hueco');
+   marco.style.cssText='display:grid;place-items:center;min-height:'+(grande?'260px':'125px');
+   }
+   el(f,'figcaption',r.referencia+' · '+r.titulo);
+  }
+  if(vista==='anexo'){
+   el(zona,'h3','Anexo de planos');
+   el(zona,'p','Vista de la plantilla. Cada plano utilizado tendrá una sola hoja, orientada según sus dimensiones. La numeración se asignará por orden de aparición.');
+   for(const r of planos.anexo)figura(zona,r,true);
+   return;
+  }
+  for(const [j,a] of d.apartados.entries()){
+   const det=el(zona,'details','','caja');det.open=j===i;el(det,'summary','2.'+(j+1)+'. '+a.nombre+' · '+modalidades2[a.modo]);
+   for(const b of a.bloques){
+    const box=el(det,'div','','linea');el(box,'strong',b.nombre);el(box,'small',' · '+modalidades2[b.modo]);
+    if(b.tipo==='plano'){for(const ref of planos.capitulo.get(b.id))figura(box,ref,false);}
+    else if(b.tipo==='fijo')el(box,'p',b.contenido);
+    else if(b.tipo==='texto'||b.tipo==='imagen')el(box,'div',b.tipo==='texto'?'Texto de la instalación':'Fotografía y pie de imagen','hueco');
+    else{
+     const z=el(box,'div');z.style.overflowX='auto';const t=el(z,'table');
+     if(b.tipo==='tabla'){const h=el(t,'tr'),r=el(t,'tr');for(const c of b.campos){el(h,'th',c.nombre);el(r,'td','');}}
+     else for(const c of b.campos){const r=el(t,'tr');el(r,'th',c.nombre);el(r,'td',c.origen?'Dato de la instalación':'');}
+    }
+   }
   }
  }
- function actualizar(b){cambiar();pintar();if(b)document.getElementById('b'+b.id)?.scrollIntoView({block:'center'});}
  function pintar(){
-  tools.replaceChildren();body.replaceChildren();pie.replaceChildren();
-  const a=datos.bloques;
-  add(tools,'strong','Borrador de Gatera · '+a.length+' bloques · '+a.filter(b=>b.tipo==='tabla').length+' tablas · '+a.reduce((n,b)=>n+(b.tipo==='imagen'?1:b.imagenes?.length||0),0)+' imágenes');
-  add(tools,'p','Modelo de trabajo. Los datos del centro quedan en Gatera hasta que se revisen y adapten en Profesionales.');
-  const barra=fila(tools);
-  btn(barra,vista?'Seguir editando':'Vista previa',()=>{vista=!vista;pintar();});
-  btn(barra,'Guardar borrador',grabar,'principal');
-  if(!vista){
-   const d=add(tools,'details');d.open=!a.length;add(d,'summary','Importar un capítulo de Word desde Dropbox');
-   const path=add(d,'input');path.placeholder='/Carpeta/Plan.docx';path.setAttribute('aria-label','Ruta del Word en Dropbox');
-   const rango=add(d,'div');
-   btn(d,'Leer Word',()=>tarea(async()=>{
-    rango.replaceChildren();estado('Leyendo el documento en Dropbox…');
-    const ruta=path.value.trim(),{partes,importar}=await origen(ruta);
-    if(!partes.length)throw Error('El documento no contiene bloques legibles.');
-    const opciones=partes.map((b,i)=> (i+1)+' · '+(b.estilo||tipos[b.tipo])+' · '+(b.texto||b.filas?.[0].join(' ')||'Fotografía').slice(0,115));
-    const normal=b=>(b.texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    const ini=partes.findLastIndex(b=>/descripcion (?:detallada )?de (?:la )?actividad/.test(normal(b))&&normal(b).length<185&&!/toc/i.test(b.estilo));
-    const fin=partes.findIndex((b,i)=>i>ini&&/inventario.*(?:analisis|riesgos)|identificacion.*evaluacion de riesgos|^capitulo 3\b/.test(normal(b))&&normal(b).length<180);
-    function seleccion(label,idx){
-     const l=add(rango,'label',label),s=add(l,'select');s.add(new Option('Selecciona el límite',''));
-     opciones.forEach((x,i)=>s.add(new Option(x,i)));s.add(new Option('Final del documento',partes.length));s.value=idx>=0?String(idx):'';return s;
-    }
-    const desde=seleccion('Primer bloque incluido',ini),hasta=seleccion('Primer bloque excluido',fin);
-    const info=add(rango,'details');add(info,'summary','Consultar los bloques numerados del Word');
-    add(info,'p',opciones.join('\n')).style.cssText='max-height:420px;overflow:auto';
-    btn(rango,'Cargar selección en el editor',()=>tarea(async()=>{
-     if(!desde.value||!hasta.value)throw Error('Selecciona los dos límites.');
-     if(a.length&&!confirm('¿Sustituir el contenido del editor? Dropbox se actualizará solo cuando guardes.'))return;
-     estado('Preparando tablas e imágenes…');
-     const bloques=await importar(+desde.value,+hasta.value);
-     datos.bloques=bloques;datos.fuente={nombre:ruta.split('/').pop(),desde:+desde.value+1,hasta:+hasta.value};
-     actualizar();estado('Selección cargada · Revisa el inicio y el final antes de guardar.');
-    }),'principal');
-    estado('Word leído · '+partes.length+' bloques. Comprueba los límites del capítulo.');
-   }));
-  }
-  a.forEach((b,i)=>{
-   const p=vista?body:add(body,'section');if(!vista){
-    p.id='b'+b.id;const f=fila(p);add(f,'strong',(i+1)+' · '+tipos[b.tipo]);
-    if(['texto','apartado'].includes(b.tipo))btn(f,b.tipo==='texto'?'Hacer apartado':'Hacer texto',()=>{b.tipo=b.tipo==='texto'?'apartado':'texto';actualizar(b);});
-    for(const n of [-1,1])if(a[i+n])btn(f,n<0?'Subir':'Bajar',()=>{[a[i],a[i+n]]=[a[i+n],a[i]];actualizar(b);});
-    btn(f,'Eliminar',()=>{if(confirm('¿Eliminar el bloque '+(i+1)+'?')){a.splice(i,1);actualizar();}},'borrar');
-   }
-   if(b.tipo==='tabla')tabla(p,b);
-   else if(b.tipo==='imagen'){
-    if(b.imagen)img(p,b.imagen);
-    if(!vista){const file=add(p,'input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.onchange=async()=>{if(file.files.length)try{await tarea(async()=>{b.imagen=await foto(file.files[0]);actualizar(b);});}catch{estado('Imagen no legible.',true);}};area(p,b.pie,x=>b.pie=x,'Pie de imagen').placeholder='Pie de imagen';}
-    else if(b.pie)add(p,'p',b.pie).style.textAlign='center';
-   }else if(vista)add(p,b.tipo==='apartado'?'h3':'p',b.texto);
-   else area(p,b.texto,x=>b.texto=x,tipos[b.tipo]+' '+(i+1));
-  });
-  if(!vista)for(const [tipo,n] of Object.entries(tipos))btn(pie,'+ '+n,()=>{const b={id:crypto.randomUUID(),tipo,...(tipo==='tabla'?{filas:[['',''],['','']]}:{texto:''})};a.push(b);actualizar(b);});
-  btn(pie,'Guardar borrador',grabar,'principal');
+  zona.replaceChildren();const f=barra(zona);
+  for(const [v,n] of [['diseno','Diseñar plantilla'],['previa','Vista previa del capítulo'],['anexo','Anexo de planos']])btn(f,n,()=>{vista=v;pintar();},v===vista?'activo':'');
+  btn(f,'Guardar plantilla',grabar,'activo');
+  el(zona,'p','Gatera define apartados, campos y espacios para imágenes. Los datos de cada instalación se cumplimentan en Profesionales.');
+  if(vista==='diseno')editar();else mostrar();
  }
  async function grabar(){
-  if(!sucio&&rev){estado('Sin cambios · Revisión '+datos.revision);return;}
-  if(!datos.bloques.length||datos.bloques.some(b=>b.tipo==='imagen'&&!b.imagen))throw Error('Falta el contenido o una imagen.');
-  await tarea(async()=>{
-   estado('Guardando y verificando en Dropbox…');aviso.scrollIntoView({block:'center'});
-   const dato={...datos,revision:datos.revision+1};
-   const nueva=await guardar(archivo,dato,rev),real=await leer(archivo);
-   if(!nueva||real.rev!==nueva||JSON.stringify(real.datos)!==JSON.stringify(dato))throw Error('Guardado sin confirmar. Conserva el editor abierto.');
-   rev=nueva;datos.revision=dato.revision;sucio=false;estado('Borrador guardado y verificado en Dropbox · Revisión '+datos.revision);
-  });
+  if(busy||(!dirty&&rev))return;
+  busy=zona.inert=volver.disabled=true;
+  try{
+   validar2(d);informar('Guardando la plantilla…');
+   const dato={...d,revision:d.revision+1};
+   const nueva=await guardar(archivo2,dato,rev),real=await leer(archivo2);
+   if(!nueva||nueva!==real.rev||JSON.stringify(real.datos)!==JSON.stringify(dato))throw Error('No se pudo verificar el guardado.');
+   rev=nueva;d.revision=dato.revision;dirty=false;informar('Plantilla verificada en Dropbox · Revisión '+d.revision);
+  }catch(e){informar(e.message,true);}
+  finally{busy=zona.inert=volver.disabled=false;}
  }
- await tarea(async()=>{
-  try{const r=await leer(archivo);if(!r.rev||r.datos.capitulo!=='2'||r.datos.version!==1||!Array.isArray(r.datos.bloques)||r.datos.estado!=='borrador')throw Error('Formato desconocido.');datos=r.datos;rev=r.rev;}
-  catch(e){if(!e.ausente)throw e;}
-  pintar();estado(rev?'Borrador de Gatera · Revisión '+datos.revision:'Nuevo borrador · Sin guardar');
- });
- const salir=e=>{if(sucio||busy){e.preventDefault();e.returnValue='';}};
+ let r;
+ try{r=await leer(archivo2);}catch(e){if(!e.ausente)throw e;}
+ if(r&&!r.rev)throw Error('Falta la revisión de Dropbox.');
+ d=r?r.datos:modelo2();rev=r?.rev;validar2(d);pintar();
+ informar(rev?'Plantilla común · Revisión '+d.revision:'Plantilla inicial · Sin guardar');
+ const salir=e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}};
  window.addEventListener('beforeunload',salir);
  volver.addEventListener('click',function cerrar(e){
-  if(sucio&&!confirm('¿Descartar los cambios sin guardar?')){e.stopImmediatePropagation();return;}
-  window.removeEventListener('beforeunload',salir);volver.removeEventListener('click',cerrar,true);panel.replaceChildren();
+  if(dirty&&!confirm('¿Salir sin guardar los cambios en la plantilla?')){e.stopImmediatePropagation();return;}
+  window.removeEventListener('beforeunload',salir);volver.removeEventListener('click',cerrar,true);p.replaceChildren();
  },true);
-}
-
-return abrir(panel2,volver2);
 }
