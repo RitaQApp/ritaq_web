@@ -1,4 +1,4 @@
-import {plan} from './plan.js?v=91';
+import {plan} from './plan.js?v=119';
 import {servicioFirma,credFirma} from './firma-config.js?v=92';
 import {ordenPlan} from '../usuarios/estado-plan.js?v=75';
 
