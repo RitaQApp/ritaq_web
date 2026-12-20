@@ -104,10 +104,7 @@ async function grabarBorrador(nombre,dato,rev){
  }
  return real;
 }
-export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
- const ambito=[ruta,centro.id,centro.plan.id,'1'];
- const nombre=await fichero(ambito);
- const [base,guardado]=await Promise.all([leer(plantilla),opcional(nombre,null)]);
+async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre,base,guardado,activa,menuVersiones}){
  const d=base.datos;comprobar(d);
  if(!base.rev||guardado.datos&&(!mismo(guardado.datos.ambito,ambito)||!guardado.datos.respuestas))throw Error('Revisa la versión del formulario o la instalación.');
  const anteriores=guardado.datos?.respuestas||{};
@@ -116,7 +113,7 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
  const propuestas=centro.plan.elementos.filter(x=>x.formularioPAU==='1');
  if(propuestas.length>1)throw Error('Existen dos capítulos 1. Revisa el plan antes de continuar.');
  const enviado=propuestas[0],id=enviado?.id||guardado.datos?.elemento||crypto.randomUUID();
- if(enviado&&!guardado.datos)throw Error('Falta el borrador asociado al capítulo enviado. Revisa el registro en Dropbox.');
+ if(enviado&&!guardado.datos&&!activa)throw Error('Falta el borrador asociado al capítulo enviado. Revisa el registro en Dropbox.');
  let rev=guardado.rev,sucio=false,ocupado=false,vista=false,verErrores=false;
  let situacion=enviado?'Enviado a revisión':'';
  if(enviado){
@@ -144,12 +141,12 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
   panel.replaceChildren(el('style',estilos),el('h4',centro.nombre+' · '+centro.codigo));
  }
  function menu(){
-  cabecera();poner(panel,'strong','Elementos específicos');
+  cabecera();menuVersiones();poner(panel,'strong','Elementos específicos');
   const g=poner(panel,'div','','cuadros106');
   const b=boton('1. '+titulo,abrir);g.append(b);
   poner(b,'small',(igual()?situacion:rev?'Borrador':'Sin iniciar')+' · '+resumen(d,vals).detalle);
   for(const t of otros){
-   const b=boton(t,()=>{});b.disabled=true;poner(b,'small','Formulario pendiente en Gatera');g.append(b);
+   const b=boton(t,()=>{});b.disabled=true;poner(b,'small',t.startsWith('2.')||t==='PLANOS'?'Cumplimentación pendiente en Profesionales':'Formulario pendiente en Gatera');g.append(b);
   }
   panel.append(boton('Volver al plan',volver));
  }
@@ -256,8 +253,8 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
    ocupado=true;contenido.inert=true;pie.inert=true;
    try{
     aviso('Comprobando la estructura y el borrador en Dropbox…');
-    const vigente=(await leer(plantilla)).rev===base.rev;
-    const dato={ambito,estructura:base.rev,elemento:id,respuestas:{...anteriores,...vals}};
+    const vigente=activa?(await registroActualPAU()).datos.aprobadas.some(x=>x.id===activa.id&&igualPAU(x,activa)):(await leer(plantilla)).rev===base.rev;
+    const dato={ambito,estructura:base.rev,...(activa?{plantillaId:activa.id}:{}),elemento:id,respuestas:{...anteriores,...vals}};
     if(!mismo(guardado.datos,dato)){
      const real=await grabarBorrador(nombre,dato,rev);
      rev=real.rev;guardado.datos=real.datos;
@@ -281,4 +278,106 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
   pie.append(save,preview,send);pintar();
  }
  menu();
+}
+
+// El catálogo conserva una copia por aprobación. No modifica las propuestas ni la firma de los planes.
+const registroPAU='09_PLANTILLAS_APROBADAS_PAU.json';
+const fuentesPAU={'1':'09_FORMULARIO_PAU_1.json','2':'09_PLANTILLA_PAU_2.json'};
+const igualPAU=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function validarRegistroPAU(d){
+ if(d?.version!==1||!d.vigentes||!Array.isArray(d.aprobadas)||!Array.isArray(d.historial))throw Error('Registro de plantillas no reconocido.');
+ const ids=new Set();
+ for(const x of d.aprobadas){
+  if(!x.id||ids.has(x.id)||!x.rev||x.datos?.capitulo!==x.capitulo||!x.datos.apartados?.length||!x.nombre?.trim())throw Error('Revisa el registro de plantillas.');
+  ids.add(x.id);
+ }
+ for(const cap of Object.keys(d.vigentes))if(!d.aprobadas.some(x=>x.capitulo===cap&&x.id===d.vigentes[cap]))throw Error('La plantilla en vigor no se encuentra en el listado.');
+ return d;
+}
+async function registroActualPAU(){
+ try{const r=await leer(registroPAU);if(!r.rev)throw Error('No se pudo identificar la revisión.');validarRegistroPAU(r.datos);return r;}
+ catch(e){if(!e.ausente)throw e;return {datos:{version:1,aprobadas:[],vigentes:{},historial:[]}};}
+}
+function versionesPAU(reg,cap,preferida,revAnterior){
+ const lista=reg.aprobadas.filter(x=>x.capitulo===cap);
+ const previa=lista.find(x=>x.id===preferida)||lista.find(x=>x.rev===revAnterior);
+ const version=previa||lista.find(x=>x.id===reg.vigentes[cap]);
+ return {lista,version};
+}
+export async function especificos(ctx){
+ const {panel,centro,ruta,volver}=ctx;
+ const raiz=[ruta,centro.id,centro.plan.id];
+ const archivo=(await fichero([...raiz,'plantillas'])).replace('11_BORRADOR_PAU1_','11_SELECCION_PAU_');
+ const ambito=[...raiz,'1'];
+ const baseNombre=await fichero(ambito);
+ const [{datos:reg},sel,anterior]=await Promise.all([registroActualPAU(),opcional(archivo,null),opcional(baseNombre,null)]);
+ if(sel.datos&&!mismo(sel.datos.ambito,raiz))throw Error('La selección pertenece a otra instalación.');
+ const elegidas=sel.datos?.elegidas||{};
+ const {version,lista}=versionesPAU(reg,'1',elegidas['1'],anterior.datos?.estructura);
+ const {version:dos,lista:lista2}=versionesPAU(reg,'2',elegidas['2']);
+ const original=anterior.datos?.estructura;
+ const usaOriginal=!!original&&!elegidas['1']&&original!==version?.rev;
+ const activa=usaOriginal?null:version;
+ const nombre=activa&&original&&original!==activa.rev?await fichero([...ambito,activa.id]):baseNombre;
+ const guardado=nombre===baseNombre?anterior:await opcional(nombre,null);
+ let base=activa?{datos:activa.datos,rev:activa.rev}:null;
+ if(!activa&&anterior.datos){
+  const legacy=await leer(plantilla);
+  if(legacy.rev===original)base=legacy;
+ }
+ const menuVersiones=()=>{
+  const seccion=poner(panel,'div','','f106');
+  poner(seccion,'h4','Plantillas aprobadas · '+centro.nombre);
+  const aviso=poner(seccion,'p','','not106');aviso.setAttribute('role','status');
+  aviso.textContent='La versión en vigor se propone por defecto. La selección guardada se conserva para este plan.';
+  for(const [cap,opciones,v] of [['1',lista,activa],['2',lista2,dos]]){
+   const fila=poner(seccion,'div','','pie106'),lab=poner(fila,'label','Capítulo '+cap+' · ');
+   if(!opciones.length){
+    poner(lab,'span',cap==='1'&&base?'Versión anterior del plan · Sin aprobaciones de plantilla':'Sin versiones aprobadas en Gatera');continue;
+   }
+   const s=poner(lab,'select');s.style.maxWidth='100%';
+   if(!v)poner(s,'option','Versión anterior del plan').value='';
+   for(const x of opciones)poner(s,'option',x.nombre+' · Rev. '+x.datos.revision+(reg.vigentes[cap]===x.id?' · En vigor':'')).value=x.id;
+   s.value=v?.id||'';
+   const detalle=poner(seccion,'details');
+   function ver(){
+    detalle.replaceChildren();
+    const x=opciones.find(y=>y.id===s.value);
+    detalle.hidden=!x;if(!x)return;
+    poner(detalle,'summary','Ver estructura · '+x.datos.apartados.length+' apartados');
+    x.datos.apartados.forEach((a,i)=>{
+     poner(detalle,'h4',cap+'.'+(i+1)+' · '+a.nombre);
+     const ul=poner(detalle,'ul');
+     for(const b of a.bloques||a.tablas){
+      const cs=b.campos||b.filas.flatMap(f=>f.campos);
+      poner(ul,'li',b.nombre+(cs.length?' · '+cs.map(c=>c.nombre).join(' / '):''));
+     }
+    });
+   }
+   const aplicar=boton('Usar en este plan',async()=>{
+    const v2=opciones.find(x=>x.id===s.value);if(!v2)return;
+    panel.inert=true;
+    try{
+     const actual=await registroActualPAU();
+     if(!actual.datos.aprobadas.some(x=>x.id===v2.id&&igualPAU(x,v2)))throw Error('Actualiza las plantillas aprobadas.');
+     const dato={ambito:raiz,elegidas:{...elegidas,[cap]:v2.id}};
+     await grabarBorrador(archivo,dato,sel.rev);
+     await especificos(ctx);
+    }catch(e){aviso.textContent=e.message;}finally{panel.inert=false;}
+   });
+   const nota=poner(fila,'small','');
+   s.onchange=()=>{
+    ver();aplicar.disabled=!s.value||s.value===elegidas[cap];
+    nota.textContent=s.value===elegidas[cap]?'Asignada a este plan':s.value!==v?.id?'Pulsa «Usar en este plan» para cambiar. Se conservará el borrador anterior.':'';
+   };
+   fila.append(aplicar);s.onchange();
+  }
+ };
+ if(!base){
+  panel.replaceChildren(el('style',estilos),el('h4',centro.nombre+' · '+centro.codigo));
+  menuVersiones();
+  poner(panel,'p','Para abrir el capítulo 1, selecciona una plantilla aprobada en Gatera. Los datos anteriores se conservan.');
+  panel.append(boton('Volver al plan',volver));return;
+ }
+ return fichaUno(ctx,{ambito,nombre,base,guardado,activa,menuVersiones});
 }
