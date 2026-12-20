@@ -2,7 +2,7 @@ import {panelTipos} from './tipos.js?v=75';
 import {conLimite} from './emision.js?v=75';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,baseInstalaciones,sincronizar,aprobar,identidad} from './datos.js?v=116';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,aprobar,identidad} from './datos.js?v=117';
 import {lector} from '../usuarios/lectura.js?v=73';
 
 const host=document.getElementById('revisiones64');
@@ -154,7 +154,7 @@ if(host&&tecnico()){
    const avisos=[],fallos=[];
    const control=new AbortController(),signal=control.signal;
    parada=control;detener.hidden=false;
-   const limite=setTimeout(()=>control.abort(),180000);
+   const limite=setTimeout(()=>control.abort(),45000);
    function acotar(tarea,ms,etapa,local){
      return new Promise((ok,fallo)=>{
       let timer;
@@ -168,7 +168,7 @@ if(host&&tecnico()){
    }
    try{
      estado.textContent='Comprobando contenido común…';
-     const g=await acotar(catalogo(),25000,'Contenido común').catch(async e=>{fallos.push(e.message);estado.textContent='Comprobando las instalaciones de forma independiente…';return acotar(baseInstalaciones(),20000,'Firmas vigentes');});
+     const g=await acotar(catalogo(),25000,'Contenido común');
      const fechas=[...g.comunes.values()].sort();
      resumen.textContent=(g.cambios.length?'Gatera · '+g.cambios.length+(g.cambios.length===1?' contenido sin conformidad':' contenidos sin conformidad'):fechas.length?'Gatera · Contenido común firmado':'Gatera · Sin contenido para revisar')+
        (fechas.length?' · Última firma verificada en Dropbox el '+fecha(fechas.at(-1)):'');
@@ -201,12 +201,12 @@ if(host&&tecnico()){
        activos.add(nombre);progreso();
        const local=new AbortController();
        try{
-        const r=await acotar(sincronizar(rutaCliente(co,c),co.id,g,local.signal,lecturas),60000,'Instalaciones',local);
+        const r=await acotar(sincronizar(rutaCliente(co,c),co.id,g,local.signal,lecturas),18000,'Instalaciones',local);
         for(const a of r.lista)avisos.push({...a,co,nombre:nombre+' · '+a.x.nombre});
        }catch(e){fallos.push(nombre+' · '+e.message);}
        finally{hechos++;activos.delete(nombre);progreso();}
      });
-     if(signal.aborted)fallos.push('Consulta detenida o límite de 180 s alcanzado. Clientes procesados · '+hechos+' de '+trabajos.length);
+     if(signal.aborted)fallos.push('Consulta detenida o límite de 45 s alcanzado. Clientes procesados · '+hechos+' de '+trabajos.length);
      avisos.sort((a,b)=>Number(b.ambito==='Gatera')-Number(a.ambito==='Gatera')||a.nombre.localeCompare(b.nombre,'es'));
      lista.replaceChildren();
      notificar(avisos,fallos);
