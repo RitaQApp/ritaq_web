@@ -36,6 +36,19 @@ function marca(p,texto){
  l.className='linea';l.append(check,crece(el('span',texto)));p.append(l);return check;
 }
 function accion(t,fn,clase='principal'){const b=boton(t,fn);b.className=clase;return b;}
+
+// Un capítulo es siempre un elemento. Los anexos se incorporan como elementos
+// independientes en la misma escritura, sin reemplazar los demás capítulos.
+function incorporarEspecificos(docs,doc,anexos=[]){
+ if(!doc||Array.isArray(doc)||!/^\d+$/.test(String(doc.formularioPAU))||!Array.isArray(anexos))throw Error('El capítulo no tiene el formato esperado.');
+ const grupo=String(doc.formularioPAU),anexo=grupo+'-planos';
+ if(anexos.some(x=>!x||Array.isArray(x)||x.formularioPAU!==anexo))throw Error('El anexo no pertenece al capítulo.');
+ const elementos=[...docs.filter(x=>x.formularioPAU!==grupo&&x.formularioPAU!==anexo),doc,...anexos];
+ if(elementos.some(x=>!x||Array.isArray(x)||typeof x.id!=='string'||!x.id.trim()||!Array.isArray(x.children))||new Set(elementos.map(x=>x.id)).size!==elementos.length)
+  throw Error('Hay elementos sin identificar o duplicados. No se han guardado cambios.');
+ return elementos;
+}
+
 export function autoproteccion({cliente,ruta,autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver,abierto}){
  const centros=datos.instalaciones??[];
  const d=el('details'),panel=el('div');d.open=abierto;d.className='pau58';
@@ -89,13 +102,9 @@ export function autoproteccion({cliente,ruta,autHer,datos,id,seleccion,persistir
    acceso('Elementos específicos','Cumplimentar formularios',()=>task(async()=>{
     const aviso=el('p','Consultando la estructura y el borrador de '+centro.nombre+'…');aviso.setAttribute('role','status');panel.append(aviso);
     try{
-     const {especificos}=await import('./especificos.js?v=106');
-     await especificos({panel,centro:{...centro,plan:{...centro.plan,elementos:docs}},cliente,ruta,volver:alPlan,enviar:async doc=>{
-       const lote=Array.isArray(doc)?doc:[doc];
-       const grupos=new Set(lote.map(x=>x.formularioPAU));
-       if(grupos.has('2'))grupos.add('2-planos');
-       const elementos=[...docs.filter(x=>!grupos.has(x.formularioPAU)),...lote];
-       if(elementos.some(x=>!x.id||!Array.isArray(x.children))||new Set(elementos.map(x=>x.id)).size!==elementos.length)throw Error('El plan contiene elementos sin identificar o duplicados. Actualiza las revisiones en Gatera.');
+     const {especificos}=await import('./especificos.js?v=117');
+     await especificos({panel,centro:{...centro,plan:{...centro.plan,elementos:docs}},cliente,ruta,contratoPAU:117,volver:alPlan,enviar:async (doc,anexos=[])=>{
+       const elementos=incorporarEspecificos(docs,doc,anexos);
        const instalaciones=centros.map(x=>x.id===centro.id?{...x,plan:{...x.plan,elementos}}:x);
        await persistir({...datos,instalaciones},centro);
        alPlan();
