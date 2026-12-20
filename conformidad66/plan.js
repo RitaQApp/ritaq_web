@@ -163,6 +163,13 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
  }
  const esALS=x.conformidad.certificado==='1a71cf1e129ea94b425ef47c0e4e92c9dfb736d9a7248c060c820bf604848a9b' && String(x.conformidad.tecnico).trim().toUpperCase()==='ALS';
  const tecnico=esALS?'Ángel Miguel de Llaguno Sahuquillo':x.conformidad.tecnico;
+ {
+  const textoLicencia='Este documento es propiedad de '+c.nombre+'.\nElaborado por '+tecnico+'.\nSe permite y recomienda su reproducción y difusión, siempre que se cite la fuente, se respeten los contenidos originales y no se utilice con fines comerciales.\nLicencia Creative Commons Atribución / Reconocimiento - No Comercial - Sin Derivados 4.0 Internacional (CC BY-NC-ND 4.0).\nhttps://creativecommons.org/licenses/by-nc-nd/4.0/';
+  const filasLicencia=textoLicencia.split('\n').flatMap(p=>{const ls=lineas(p,W-18,10);return ls.map((l,i)=>({l,ultimo:i===ls.length-1}));});
+  const altoLicencia=filasLicencia.length*12+14;
+  portada+=rect(X,pos-altoLicencia,W,altoLicencia,teal,'.82 .8956 .901')+filasLicencia.map(({l,ultimo},i)=>justificado(l,X+9,pos-16-12*i,10,W-18,ultimo,teal)).join('');
+  pos-=altoLicencia+8;
+ }
  if(estado==='firmado'&&esALS){
   const momento=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(fecha));
   const parte=k=>momento.find(p=>p.type===k).value;
