@@ -87,7 +87,10 @@ const css=`
 #diseno1 button{width:auto;height:auto;min-height:36px;margin:0;padding:6px 12px;border:1px solid #008b95;background:#fff;color:#006970;font:inherit;overflow-wrap:anywhere}
 #diseno1 button:hover,#diseno1 button[aria-pressed=true]{background:#d6eeee}
 #diseno1 button.guardar1{background:#007780;color:#fff;margin-left:auto}
-#diseno1 .estado1{margin:8px 0;min-height:24px;color:#006970}
+#diseno1 .estado1{margin:8px 0;min-height:24px;color:#006970;overflow-wrap:anywhere}
+#diseno1 .resultado1{padding:10px 14px;border:1px solid currentColor;border-left-width:5px;border-radius:6px;background:#edf8fa;font-weight:bold}
+#diseno1 .resultado1.ok1{color:#146036;background:#dcf6e5}
+#diseno1 .resultado1.error1{color:#a41620;background:#fff0f0}
 #diseno1 .error1,#diseno1 button.borrar1{color:#a41620;border-color:#bc6065}
 #diseno1 .cab1{background:#e5f3f3;border-left:4px solid #008b95;padding:10px 12px;margin:20px 0 10px}
 #diseno1 .cab1 input{font-weight:bold;font-size:18px}
@@ -131,7 +134,21 @@ export function iniciarFormulario(host,volver){
  const panel=div(host,'');panel.id='diseno1';el(panel,'style',css);
  const herramientas=barra(panel),estado=el(panel,'p','','estado1'),cuerpo=div(panel,'');
  estado.setAttribute('role','status');
- const aviso=(txt,error=false)=>{estado.textContent=txt;estado.className=error?'estado1 error1':'estado1';};
+ const inferior=el(panel,'p','','estado1');
+ inferior.setAttribute('aria-hidden','true');
+ const aviso=(txt,error=false,clase='')=>{
+  for(const p of [estado,inferior]){
+   p.textContent=txt;
+   p.className='estado1'+(error?' resultado1 error1':clase?' resultado1 '+clase:'');
+  }
+ };
+ function resultado(txt,clase,abajo){
+  aviso(txt,clase==='error1',clase);
+  const p=abajo?inferior:estado;
+  p.scrollIntoView({block:'nearest'});
+  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+   p.animate?.([{opacity:0.45},{opacity:1}],{duration:320});
+ }
  function marcar(){
   sucio=true;aviso('Cambios sin guardar.');
  }
@@ -211,11 +228,11 @@ export function iniciarFormulario(host,volver){
   }
  }
  function pintar(){
-  herramientas.replaceChildren();cuerpo.replaceChildren();
+  herramientas.replaceChildren();cuerpo.replaceChildren();inferior.hidden=vista;
   for(const [modo,titulo] of [[false,'Estructura'],[true,'Vista previa']]){
    const b=boton(herramientas,titulo,()=>{vista=modo;pintar();});b.setAttribute('aria-pressed',String(modo===vista));
   }
-  boton(herramientas,'Guardar estructura',grabar,'guardar1');
+  boton(herramientas,'Guardar estructura',()=>grabar(false),'guardar1');
   if(vista)return previa();
   el(cuerpo,'small','Selecciona un campo para configurarlo. Las consultoras rellenarán el formulario en Profesionales.');
   const tabs=barra(cuerpo);
@@ -230,22 +247,26 @@ export function iniciarFormulario(host,volver){
   for(const t of a.tablas)dibujarTabla(a,t);
   const pie=barra(cuerpo);
   boton(pie,'+ Tabla',()=>cambiar(()=>a.tablas.push(nuevaTabla())));
-  boton(pie,'Guardar estructura',grabar,'guardar1');
+  boton(pie,'Guardar estructura',()=>grabar(true),'guardar1');
  }
  function bloquear(v){ocupado=v;herramientas.inert=v;cuerpo.inert=v;volver.disabled=v;}
- async function grabar(){
+ async function grabar(abajo){
   if(ocupado)return;
-  if(!sucio&&rev){aviso('La estructura ya está guardada.');estado.scrollIntoView({block:'center'});return;}
-  bloquear(true);aviso('Guardando y comprobando la estructura en Dropbox…');estado.scrollIntoView({block:'center'});
+  if(!sucio&&rev){
+   resultado('✓ Ya estaba guardado. No hay cambios nuevos · Revisión '+datos.revision,'ok1',abajo);
+   return;
+  }
+  bloquear(true);
   try{
+   resultado('Guardando y comprobando la estructura en Dropbox…','progreso1',abajo);
    const r=await almacenar(datos,rev);
    datos=r.datos;rev=r.rev;sucio=false;pintar();
-   aviso('Estructura guardada y verificada en Dropbox · Revisión '+datos.revision);
-  }catch(e){aviso(e.message,true);}
+   resultado('✓ ¡Grabado cojonudamente! Verificado en Dropbox · Revisión '+datos.revision,'ok1',abajo);
+  }catch(e){resultado('Guardado sin confirmar. '+e.message,'error1',abajo);}
   finally{bloquear(false);}
  }
  async function cargar(){
-  bloquear(true);aviso('Consultando la estructura en Dropbox…');herramientas.replaceChildren();
+  inferior.hidden=true;bloquear(true);aviso('Consultando la estructura en Dropbox…');herramientas.replaceChildren();
   try{
    let r;
    try{r=await leer(archivo);}catch(e){if(!e.ausente)throw e;}
