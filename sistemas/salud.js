@@ -25,6 +25,19 @@ export function iniciarSalud(){
    <p>Este apartado común todavía no tiene contenido.</p>
    <button id="volverIncidencias" type="button">Volver</button>
  </section>
+ <section hidden id="tipoPAU">
+   <h2>Autoprotección</h2>
+   <div class="tilesSalud">
+     <button type="button" id="generalesPAU">Elementos generales</button>
+     <button type="button" id="especificosPAU">Elementos específicos</button>
+   </div>
+   <button id="volverTipoPAU" type="button">Volver</button>
+ </section>
+ <section hidden id="menuEspecificosPAU">
+   <h2 tabindex="-1" id="tituloEspecificosPAU">Autoprotección · Elementos específicos</h2>
+   <p>Todavía no hay formularios definidos. Las consultoras los cumplimentarán en Profesionales para cada instalación.</p>
+   <button id="volverEspecificosPAU" type="button">Volver</button>
+ </section>
  <section hidden id="menuPAU">
    <h2 tabindex="-1" id="tituloPAU">Autoprotección</h2>
    <div class="contenidoDoc" data-familia="09"></div>
@@ -85,6 +98,10 @@ export function iniciarSalud(){
  let mounted=false;
  link('abrirSalud','menuSistemas','menuSalud','abrirPAU');
  link('volverSalud','menuSalud','menuSistemas','abrirSalud');
- link('abrirPAU','menuSalud','menuPAU','tituloPAU');
- link('volverPAU','menuPAU','menuSalud','abrirPAU');
+ link('abrirPAU','menuSalud','tipoPAU','generalesPAU');
+ link('volverTipoPAU','tipoPAU','menuSalud','abrirPAU');
+ link('generalesPAU','tipoPAU','menuPAU','tituloPAU');
+ link('volverPAU','menuPAU','tipoPAU','generalesPAU');
+ link('especificosPAU','tipoPAU','menuEspecificosPAU','tituloEspecificosPAU');
+ link('volverEspecificosPAU','menuEspecificosPAU','tipoPAU','especificosPAU');
 }
