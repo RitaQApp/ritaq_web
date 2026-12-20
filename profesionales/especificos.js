@@ -62,7 +62,10 @@ function iniciar(d,anteriores,cliente,instalacion){
  }
  return {vals,auto};
 }
+const marcadores=['N/A','-'];
+const sinDato=v=>typeof v==='string'&&/^(?:n\s*\/\s*a|[-–—])$/i.test(v.trim());
 function problema(c,v){
+ if(sinDato(v))return '';
  if(!texto(v))return c.obligatorio?'Obligatorio':'';
  if(c.tipo==='multiple')return Array.isArray(v)&&v.every(o=>c.opciones.includes(o))?'':'Revisa las opciones.';
  if(Array.isArray(v))return 'El tipo de campo ha cambiado.';
@@ -83,7 +86,7 @@ function documento(d,vals,id){
  const items=d.apartados.map(a=>bloque('apartado',a.id,a.nombre,a.tablas.map(t=>{
   const filas=[[t.nombre,'Datos']];
   for(const f of t.filas)for(const c of f.campos){
-   let v=texto(vals[c.id]);if(c.tipo==='fecha'&&v)v=v.split('-').reverse().join('/');
+   let v=texto(vals[c.id]);if(c.tipo==='fecha'&&v&&!sinDato(v))v=v.split('-').reverse().join('/');
    filas.push([c.nombre,v||'—']);
   }
   return bloque('tabla',t.id,'',[],filas);
@@ -179,21 +182,26 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
    if(c.tipo==='multiple'){
     control=poner(wrap,'fieldset');poner(control,'legend',nombre);
     const ops=poner(control,'div','','op106');
-    const checks=c.opciones.map(o=>{
+    const checks=[...new Set([...c.opciones,...marcadores])].map(o=>{
      const l=poner(ops,'label'),x=poner(l,'input');x.type='checkbox';x.value=o;
-     x.checked=Array.isArray(vals[c.id])&&vals[c.id].includes(o);
-     x.onchange=()=>cambiar(c,checks.filter(y=>y.checked).map(y=>y.value));
+     x.checked=Array.isArray(vals[c.id])?vals[c.id].includes(o):vals[c.id]===o;
+     x.onchange=()=>{
+      if(x.checked)for(const y of checks)if(x!==y&&(sinDato(o)||sinDato(y.value)))y.checked=false;
+      const elegidos=checks.filter(y=>y.checked).map(y=>y.value);
+      cambiar(c,sinDato(elegidos[0])?elegidos[0]:elegidos);
+     };
      l.append(o);return x;
     });
    }else{
     const l=poner(wrap,'label',nombre);
     if(['lista','booleano'].includes(c.tipo)){
      control=poner(l,'select');poner(control,'option','Selecciona…').value='';
-     for(const o of c.tipo==='booleano'?['Sí','No']:c.opciones)poner(control,'option',o).value=o;
+     for(const o of new Set([...(c.tipo==='booleano'?['Sí','No']:c.opciones),...marcadores]))poner(control,'option',o).value=o;
      control.onchange=()=>cambiar(c,control.value);
     }else{
-     control=poner(l,'input');control.type=({correo:'email',telefono:'tel',fecha:'date'})[c.tipo]||'text';
-     if(c.tipo==='numero')control.inputMode='decimal';
+     control=poner(l,'input');control.type='text';
+     if(c.tipo==='fecha')control.placeholder='AAAA-MM-DD, N/A o -';
+     if(c.tipo==='correo'||c.tipo==='telefono'){control.autocapitalize='none';control.spellcheck=false;}
      control.oninput=()=>cambiar(c,control.value);
     }
     control.value=Array.isArray(vals[c.id])?'':vals[c.id];
@@ -205,7 +213,7 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
   }
   function pintar(){
    contenido.replaceChildren();controles.clear();preview.textContent=vista?'Seguir editando':'Vista previa';
-   if(!vista)poner(contenido,'small','* Campo obligatorio. Los datos precargados se pueden ajustar solo para este plan.');
+   if(!vista)poner(contenido,'small','* Obligatorio para enviar a revisión. Usa N/A si no procede o - si no dispones del dato. Puedes guardar un borrador incompleto.');
    const doc=vista?documento(d,vals,id):null;
    d.apartados.forEach((a,i)=>{
     const bloque=poner(contenido,'details');bloque.open=true;
@@ -220,6 +228,7 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
      }else{
       poner(box,'h4',t.nombre);
       for(const fila of t.filas){
+       if(fila.campos.some(c=>c.id==='actividad-x'))poner(box,'small','Ubicación del centro en el mapa · UTM X indica la distancia hacia el este e Y hacia el norte, en metros. Añade el huso y el sistema de referencia del mapa.').style.padding='6px 12px';
        const row=poner(box,'div','','r106');for(const c of fila.campos)entrada(row,c);
       }
      }
@@ -241,7 +250,8 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
     if(centro.plan.elementos.some(x=>x.formularioPAU!=='1'&&String(x.posicionPlan)==='1')){
      aviso('Ya existe otro capítulo 1 en esta instalación. Revisa el plan antes de enviar.','mal106');return;
     }
-    if(!confirm('¿Enviar el capítulo 1 de '+centro.nombre+' a revisión técnica?'+(enviado?' Se actualizará la propuesta del capítulo.':'')))return;
+    const noDisponibles=campos(d).filter(c=>c.obligatorio&&sinDato(vals[c.id]));
+    if(!confirm('¿Enviar el capítulo 1 de '+centro.nombre+' a revisión técnica?'+(noDisponibles.length?' Hay campos obligatorios con N/A o guion que debe revisar el técnico: '+noDisponibles.map(c=>c.nombre).join(', ')+'.':'')+(enviado?' Se actualizará la propuesta del capítulo.':'')))return;
    }
    ocupado=true;contenido.inert=true;pie.inert=true;
    try{
@@ -254,7 +264,10 @@ export async function especificos({panel,centro,cliente,ruta,volver,enviar}){
     }else if((await leer(nombre)).rev!==rev)throw Error('Otra persona ha modificado el borrador. Reabre el formulario.');
     ultima=structuredClone(vals);sucio=false;actualizar();
     if(!vigente){aviso('Borrador guardado. Gatera ha cambiado la estructura. Vuelve al plan y abre el formulario para revisarlo antes de enviar.','mal106');return;}
-    if(!envio){aviso('✓ Borrador guardado y verificado en Dropbox · '+centro.nombre,'bien106');return;}
+    if(!envio){
+     const n=resumen(d,vals).errores.length;
+     aviso('✓ Borrador guardado y verificado en Dropbox · '+centro.nombre+(n?' · Pendientes para revisión: '+n:''),'bien106');return;
+    }
     aviso('Borrador guardado. Enviando a revisión técnica…');
     const doc=documento(d,vals,id);
     await enviar(doc);
