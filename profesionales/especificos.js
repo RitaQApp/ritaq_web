@@ -104,7 +104,7 @@ async function grabarBorrador(nombre,dato,rev){
  }
  return real;
 }
-async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre,base,guardado,activa,menuVersiones}){
+async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre,base,guardado,activa,menuVersiones,botonesDos}){
  const d=base.datos;comprobar(d);
  if(!base.rev||guardado.datos&&(!mismo(guardado.datos.ambito,ambito)||!guardado.datos.respuestas))throw Error('Revisa la versión del formulario o la instalación.');
  const anteriores=guardado.datos?.respuestas||{};
@@ -145,9 +145,7 @@ async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre
   const g=poner(panel,'div','','cuadros106');
   const b=boton('1. '+titulo,abrir);g.append(b);
   poner(b,'small',(igual()?situacion:rev?'Borrador':'Sin iniciar')+' · '+resumen(d,vals).detalle);
-  for(const t of otros){
-   const b=boton(t,()=>{});b.disabled=true;poner(b,'small',t.startsWith('2.')||t==='PLANOS'?'Cumplimentación pendiente en Profesionales':'Formulario pendiente en Gatera');g.append(b);
-  }
+  botonesDos(g,menu);
   panel.append(boton('Volver al plan',volver));
  }
  function abrir(){
@@ -373,11 +371,221 @@ export async function especificos(ctx){
    fila.append(aplicar);s.onchange();
   }
  };
+ function botonesDos(g,regresar){
+  for(const t of otros){
+   const acceso=t===otros[0]||t==='PLANOS';
+   const b=boton(t,async()=>{
+    g.inert=true;
+    try{await editarDos(ctx,dos,regresar,t==='PLANOS'?'anexo':'edit');}
+    catch(e){poner(panel,'p','Error al abrir el capítulo 2. '+e.message,'not106 mal106');}
+    finally{g.inert=false;}
+   });
+   b.disabled=!acceso||!dos;
+   poner(b,'small',!acceso?'Formulario pendiente en Gatera':!dos?'Pendiente de aprobación':t==='PLANOS'?'Anexo del capítulo 2':dos.nombre);g.append(b);
+  }
+ }
  if(!base){
   panel.replaceChildren(el('style',estilos),el('h4',centro.nombre+' · '+centro.codigo));
   menuVersiones();
+  botonesDos(poner(panel,'div','','cuadros106'),()=>especificos(ctx));
   poner(panel,'p','Para abrir el capítulo 1, selecciona una plantilla aprobada en Gatera. Los datos anteriores se conservan.');
   panel.append(boton('Volver al plan',volver));return;
  }
- return fichaUno(ctx,{ambito,nombre,base,guardado,activa,menuVersiones});
+ return fichaUno(ctx,{ambito,nombre,base,guardado,activa,menuVersiones,botonesDos});
+}
+
+// Capítulo 2. Los recursos se guardan una vez por borrador y se referencian por ID.
+const bloques2=d=>d.apartados.flatMap(a=>a.bloques);
+const grafico2=b=>b.tipo==='plano'||b.tipo==='imagen';
+function inventario2(d,v){
+ const mapa=new Map();
+ for(const b of bloques2(d))if(b.tipo==='plano')for(const id of v.respuestas[b.id]||[]){
+  if(!mapa.has(id))mapa.set(id,'P-'+String(mapa.size+1).padStart(2,'0'));
+ }
+ return mapa;
+}
+function validarFicha2(d,v,centro,version){
+ if(v?.centro!==centro.id||v.plantillaId!==version.id||!v.respuestas||!v.recursos)throw Error('El centro o la versión no coinciden.');
+ const esId=id=>/^[a-z0-9-]{8,70}$/i.test(id),lista=bloques2(d);
+ for(const [id,x] of Object.entries(v.respuestas)){
+  const b=lista.find(b=>b.id===id);
+  if(!b)throw Error('Campo no reconocido en la plantilla.');
+  if(grafico2(b)){
+   if(!Array.isArray(x)||new Set(x).size!==x.length||x.some(k=>!esId(k)||!Object.hasOwn(v.recursos,k)))throw Error('Revisa los recursos de '+b.nombre);
+  }else if(['tabla','ficha'].includes(b.tipo)){
+   if(!Array.isArray(x)||x.some(r=>!r||Object.entries(r).some(([k,t])=>!b.campos.some(c=>c.id===k)||typeof t!=='string')))throw Error('Revisa la tabla '+b.nombre);
+  }else if(typeof x!=='string')throw Error('Texto no válido.');
+ }
+ for(const [k,r] of Object.entries(v.recursos)){
+  if(!esId(k)||typeof r.titulo!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.imagen)||!(r.ancho>0&&r.alto>0))throw Error('Recurso de imagen no válido.');
+ }
+}
+async function editarDos(ctx,version,regresar,modo){
+ const {panel,centro,ruta}=ctx,d=version.datos;
+ const ambito=[ruta,centro.id,centro.plan.id,'2',version.id];
+ const archivo=(await fichero(ambito)).replace('11_BORRADOR_PAU1_','11_BORRADOR_PAU2_');
+ const inicial=await opcional(archivo,null);
+ let rev=inicial.rev,v=inicial.datos||{centro:centro.id,plantillaId:version.id,respuestas:{},recursos:{}};
+ if(inicial.datos&&!mismo(v.ambito,ambito))throw Error('Borrador de otra instalación.');
+ validarFicha2(d,v,centro,version);
+ let dirty=false,busy=false,indice=0;
+ const css=estilos+`
+ #modulo .pau58 .dos{max-width:100%;min-width:0;color:#002060}
+ #modulo .pau58 .dos .caja{padding:10px;border:1px solid #a9cbce;border-radius:8px;margin:9px 0}
+ #modulo .pau58 .dos h3{margin:18px 0 8px}
+ #modulo .pau58 .dos textarea{display:block;width:100%;min-height:84px;font:inherit;resize:vertical;border:1px solid #629da1;border-radius:5px}
+ #modulo .pau58 .dos td textarea{min-width:105px;min-height:60px}
+ #modulo .pau58 .dos :is(input,select){max-width:100%;font:inherit}
+ #modulo .pau58 .dos .lectura{white-space:pre-wrap;line-height:1.42;text-align:justify}
+ #modulo .pau58 .dos figure{margin:14px auto;text-align:center;max-width:100%;break-inside:avoid}
+ #modulo .pau58 .dos figure img{display:block;width:100%;height:auto;object-fit:contain}
+ #modulo .pau58 .dos figure.hoja{background:white;padding:2%;box-shadow:0 2px 9px #00206033;display:flex;flex-direction:column;justify-content:center;break-before:page}
+ #modulo .pau58 .dos .hoja img{min-height:0;flex:1}
+ #modulo .pau58 .dos figcaption{padding:6px;color:#00595f}
+ #modulo .pau58 .dos td,#modulo .pau58 .dos th{border:1px solid #94b9c1;padding:6px;white-space:pre-wrap}
+ #modulo .pau58 .dos th{background:#dceeee}
+ #modulo .pau58 .dos .nav2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:5px;margin:10px 0}
+ #modulo .pau58 .dos .sel2{background:#006b72;color:white}
+ `;
+ panel.replaceChildren(el('style',css));const root=poner(panel,'div','','dos');
+ const add=poner,bar=p=>add(p,'div','','pie106');
+ const avisoSalida=e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}};
+ const exterior=e=>{
+  if(!panel.isConnected){limpiar();return;}
+  if(panel.contains(e.target)||!e.target.closest('button,a,select'))return;
+  if(busy||dirty&&!confirm('¿Salir sin guardar el capítulo 2?')){e.preventDefault();e.stopImmediatePropagation();}else limpiar();
+ };
+ function limpiar(){window.removeEventListener('beforeunload',avisoSalida);document.removeEventListener('click',exterior,true);}
+ let estado;
+ function mensaje(t,err=false){estado.textContent=t;estado.className='not106 '+(err?'mal106':'');}
+ function marcar(){dirty=true;mensaje('Cambios sin guardar');}
+ function btn(p,t,fn,c=''){
+  const b=boton(t,async()=>{
+   if(busy)return;
+   try{await fn();}catch(e){mensaje(e.message,true);estado.scrollIntoView({block:'center'});}
+  });b.className=c;p.append(b);return b;
+ }
+ function cambiar(fn){fn();marcar();pintar();}
+ function area(p,s,set,n){
+  const z=add(p,'textarea');z.value=s||'';z.setAttribute('aria-label',n);z.rows=Math.min(18,Math.max(3,Math.ceil(z.value.length/95)));
+  z.oninput=()=>{set(z.value);marcar();};
+ }
+ async function guardar2(){
+  if(!dirty&&rev){mensaje('Borrador ya guardado');return;}
+  busy=root.inert=true;mensaje('Guardando en Dropbox…');
+  try{
+   const actual=await registroActualPAU();
+   if(!actual.datos.aprobadas.some(x=>mismo(x,version)))throw Error('Plantilla no disponible. Conserva el formulario abierto.');
+   const links=new Set(bloques2(d).filter(grafico2).flatMap(b=>v.respuestas[b.id]||[]));
+   const recursos=Object.fromEntries(Object.entries(v.recursos).filter(([id])=>links.has(id)));
+   const dato={ambito,centro:centro.id,plantillaId:version.id,revision:d.revision,fuente:String(v.fuente||''),respuestas:v.respuestas,recursos};
+   validarFicha2(d,dato,centro,version);
+   const real=await grabarBorrador(archivo,dato,rev);
+   rev=real.rev;dirty=false;pintar();mensaje('Borrador del capítulo 2 y anexo de planos guardado y verificado en Dropbox · '+centro.nombre);estado.scrollIntoView({block:'nearest'});
+  }finally{busy=root.inert=false;}
+ }
+ function fig(p,k,mapa,hoja=false){
+  const r=v.recursos[k],f=add(p,'figure','',hoja?'hoja':'');
+  if(hoja)f.style.aspectRatio=r.ancho>r.alto?'297/210':'210/297';
+  f.style.width=hoja?'100%':(d.anexo?.capitulo?.anchoPorcentaje||65)+'%';
+  const im=add(f,'img');im.alt=r.titulo;im.src=r.imagen;
+  add(f,'figcaption',(mapa.has(k)?mapa.get(k)+' · ':'')+r.titulo);
+ }
+ function recurso(p,b,ids,mapa){
+  for(const k of ids){
+   const r=v.recursos[k];fig(p,k,mapa);
+   const l=add(p,'label',b.tipo==='plano'?'Título del plano':'Pie de imagen'),inp=add(l,'input');inp.value=r.titulo;
+   inp.oninput=()=>{r.titulo=inp.value;marcar();};
+   btn(p,'Retirar de este apartado',()=>cambiar(()=>ids.splice(ids.indexOf(k),1)));
+  }
+  if(b.tipo==='plano'&&[...mapa.keys()].some(id=>!ids.includes(id))){
+   const sel=add(p,'select');sel.add(new Option('Reutilizar un plano…',''));
+   for(const [id,n] of mapa)if(!ids.includes(id))sel.add(new Option(n+' · '+v.recursos[id].titulo,id));
+   sel.onchange=()=>{if(sel.value)cambiar(()=>ids.push(sel.value));};
+  }
+  const input=add(p,'input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.setAttribute('aria-label',b.nombre);
+  input.onchange=async()=>{
+   const f=input.files[0];if(!f||busy)return;
+   busy=root.inert=true;
+   try{
+    if(f.size>30000000)throw Error('La imagen supera 30 MB.');
+    const im=await createImageBitmap(f),cv=document.createElement('canvas'),s=Math.min(1,2400/Math.max(im.width,im.height));
+    cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);
+    const c=cv.getContext('2d');c.fillStyle='white';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0,cv.width,cv.height);im.close();
+    const id=crypto.randomUUID();v.recursos[id]={titulo:f.name.replace(/\.[^.]+$/,''),imagen:cv.toDataURL('image/jpeg',.91),ancho:cv.width,alto:cv.height};
+    cambiar(()=>ids.push(id));
+   }catch(e){mensaje('No se pudo leer la imagen. '+e.message,true);}finally{busy=root.inert=false;}
+  };
+ }
+ function tabla(p,b,rows,edit){
+  const cs=b.campos.filter(c=>edit||rows.some(r=>r[c.id]?.trim()));
+  const caja=add(p,'div');caja.style.overflowX='auto';const t=add(caja,'table');
+  if(b.tipo==='tabla'){
+   const h=add(t,'tr');for(const c of cs)add(h,'th',c.nombre);
+  }
+  for(const [i,r] of rows.entries()){
+   const tr=b.tipo==='tabla'?add(t,'tr'):null;
+   for(const c of cs){
+    const row=tr||add(t,'tr');if(!tr)add(row,'th',c.nombre);
+    const td=add(row,'td');
+    if(edit)area(td,r[c.id],z=>r[c.id]=z,c.nombre+' '+(i+1));else td.textContent=r[c.id]||'—';
+   }
+   if(edit&&tr)btn(add(tr,'td'),'Quitar fila',()=>{if(confirm('¿Quitar esta fila?'))cambiar(()=>rows.splice(i,1));});
+  }
+  if(edit&&(b.tipo==='tabla'||b.repetible))btn(p,'+ Fila',()=>cambiar(()=>rows.push({})));
+ }
+ function bloque(p,b,mapa,edit){
+  const r=v.respuestas,k=b.id;
+  if(!edit&&b.tipo!=='fijo'&&!(Array.isArray(r[k])?r[k].some(x=>typeof x==='string'||Object.values(x).some(y=>y.trim())):r[k]?.trim()))return;
+  const box=add(p,'div','',edit?'caja':'');
+  if(edit||['tabla','ficha'].includes(b.tipo)||k.startsWith('entorno-'))add(box,'h4',b.nombre);
+  if(edit)add(box,'small',({comun:'Común',opcional:'Opcional',condicional:'Si procede'})[b.modo]);
+  if(grafico2(b)){
+   if(edit)recurso(box,b,r[k]??=[],mapa);else for(const id of r[k])fig(box,id,mapa);
+  }else if(['tabla','ficha'].includes(b.tipo)){
+   if(edit&&!r[k])r[k]=b.tipo==='tabla'?[]:[Object.fromEntries(b.campos.filter(c=>c.origen?.startsWith('instalacion.')).map(c=>[c.id,centro[c.origen.split('.')[1]]||'']))];
+   tabla(box,b,r[k],edit);
+  }else if(b.tipo==='fijo')add(box,'p',b.contenido,'lectura');
+  else if(edit)area(box,r[k],x=>r[k]=x,b.nombre);
+  else add(box,'p',r[k],'lectura');
+ }
+ function importar(){
+  const det=add(root,'details');add(det,'summary','Importar datos del capítulo 2');
+  const z=add(det,'textarea');z.setAttribute('aria-label','Datos de importación de la instalación');z.placeholder='Datos de RitaQ en formato JSON';z.spellcheck=false;
+  btn(det,'Cargar en el formulario',async()=>{
+   const x=JSON.parse(z.value);validarFicha2(d,x,centro,version);
+   if((dirty||rev)&&!confirm('¿Sustituir el contenido del editor por los datos importados?'))return;
+   for(const r of Object.values(x.recursos)){const im=new Image();im.src=r.imagen;await im.decode();if(im.naturalWidth!==r.ancho||im.naturalHeight!==r.alto)throw Error('Revisa las dimensiones de la imagen.');}
+   v=x;modo='vista';marcar();pintar();
+  });
+ }
+ function pintar(){
+  root.replaceChildren();
+  add(root,'h3',centro.nombre+' · '+otros[0]);
+  add(root,'small',version.nombre+(v.fuente?' · '+v.fuente:''));
+  const mapa=inventario2(d,v);
+  estado=add(root,'p');estado.setAttribute('role','status');
+  mensaje((dirty?'Cambios sin guardar':rev?'Borrador guardado':'Sin iniciar')+' · '+mapa.size+' planos');
+  const f=bar(root);
+  btn(f,'Volver a específicos',()=>{if(!dirty||confirm('¿Salir sin guardar?')){limpiar();regresar();}});
+  for(const [k,n] of [['edit','Cumplimentar'],['vista','Vista previa del capítulo'],['anexo','PLANOS']])btn(f,n,()=>{modo=k;pintar();},modo===k?'sel2':'');
+  btn(f,'Guardar borrador',guardar2,'enviar106');
+  if(modo==='edit'){
+   const nav=add(root,'div','','nav2');
+   d.apartados.forEach((a,i)=>btn(nav,'2.'+(i+1)+' · '+a.nombre,()=>{indice=i;pintar();},i===indice?'sel2':''));
+   for(const b of d.apartados[indice].bloques)bloque(root,b,mapa,true);
+   btn(bar(root),'Guardar borrador',guardar2,'enviar106');importar();
+  }else if(modo==='anexo'){
+   add(root,'h3','Anexo de planos');
+   if(!mapa.size)add(root,'p','Añade los planos desde el capítulo 2.');
+   for(const id of mapa.keys())fig(root,id,mapa,true);
+  }else{
+   d.apartados.forEach((a,i)=>{
+    const parte=add(root,'div');add(parte,'h3','2.'+(i+1)+'. '+a.nombre);
+    for(const b of a.bloques)bloque(parte,b,mapa,false);
+    if(parte.childElementCount===1)parte.remove();
+   });
+  }
+ }
+ pintar();window.addEventListener('beforeunload',avisoSalida);document.addEventListener('click',exterior,true);
 }
