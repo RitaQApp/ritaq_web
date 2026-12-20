@@ -64,7 +64,7 @@ export function lector(destino,raiz={prefijo:'',n:0}){
 }
 
 export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir,firmados){
-  const zona=el('section'),etiqueta=el('label','Instalación'),s=el('select'),salida=el('div');
+  const zona=el('section'),rotuloCentro=el('label','Instalación'),s=el('select'),salida=el('div');
   zona.className='visorPlan';s.setAttribute('aria-label','Instalación');
   zona.append(el('style',`
     #documentacionCliente .visorPlan{color:#002060;text-align:left;overflow-wrap:anywhere;margin:10px 0}
@@ -80,7 +80,7 @@ export function visorPlan(p,centros,ordenPlan,estadoPlan,emitir,firmados){
   s.add(new Option('Selecciona una instalación',''));
   const nombre=c=>[c.codigo,c.nombre,c.direccion].filter(Boolean).join(' · ');
   for(const c of centros)s.add(new Option(nombre(c),c.id));
-  s.value='';etiqueta.append(s);salida.setAttribute('aria-live','polite');zona.append(etiqueta,salida);
+  s.value='';rotuloCentro.append(s);salida.setAttribute('aria-live','polite');zona.append(rotuloCentro,salida);
   s.onchange=()=>{
     salida.replaceChildren();
     const centro=centros.find(c=>c.id===s.value);
