@@ -44,6 +44,11 @@ export function iniciarSalud(){
    </div>
    <button id="volverEspecificosPAU" type="button">Volver</button>
  </section>
+ <section hidden id="disenarCapitulo1">
+   <h2 tabindex="-1" id="tituloFormulario1">1. Identificación de titulares y emplazamiento</h2>
+   <div id="formularioPAU1"></div>
+   <button id="volverFormulario1" type="button">Volver</button>
+ </section>
  <section hidden id="detalleEspecificoPAU">
    <h2 tabindex="-1" id="tituloDetallePAU"></h2>
    <p>Este apartado todavía no tiene contenido.</p>
@@ -91,7 +96,19 @@ export function iniciarSalud(){
      boton.focus();
    };
  }
- for(const key of ['capitulo1PAU','capitulo2PAU','capitulo4PAU','capitulo5PAU','planosPAU']){
+ let reabrirFormulario;
+ id('capitulo1PAU').onclick=async()=>{
+   const panel=id('formularioPAU1'),volver=id('volverFormulario1');
+   abrirApartado(id('menuEspecificosPAU'),id('capitulo1PAU'),id('disenarCapitulo1'),id('tituloFormulario1'),volver);
+   if(reabrirFormulario)return reabrirFormulario();
+   panel.textContent='Abriendo el diseñador…';volver.disabled=true;
+   try{
+     const {iniciarFormulario}=await import('./pau-formulario.js?v=104');
+     panel.replaceChildren();volver.disabled=false;
+     reabrirFormulario=iniciarFormulario(panel,volver);
+   }catch(e){panel.textContent='No se pudo abrir el diseñador. '+e.message;volver.disabled=false;}
+ };
+ for(const key of ['capitulo2PAU','capitulo4PAU','capitulo5PAU','planosPAU']){
    const boton=id(key);
    boton.onclick=()=>{
      id('tituloDetallePAU').textContent=boton.textContent;
