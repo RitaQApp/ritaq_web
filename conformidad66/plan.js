@@ -66,6 +66,7 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
   const im={id,w,h};imgs.set(src,im);return im;
  }
  const draw=(im,x,y,w,h)=>'q '+num(w)+' 0 0 '+num(h)+' '+num(x)+' '+num(y)+' cm /I'+im.id+' Do Q\n';
+ const drawIzquierda=(im,x,y,w,h)=>'q 0 '+num(h)+' '+num(-w)+' 0 '+num(x+w)+' '+num(y)+' cm /I'+im.id+' Do Q\n';
  let logo='';
  if(c.logo_azul){const im=await foto(c.logo_azul),k=Math.min(62/im.w,40/im.h);logo=draw(im,498,775,im.w*k,im.h*k);}
  const sede=[x.codigo,x.nombre,x.direccion].filter(Boolean).join(' · ');
@@ -128,6 +129,17 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
  
  for(const d of ordenar(docs)){
   const raiz={pref:'',i:0,siguiente:numerador(d)};
+  if(d.formularioPAU==='2-planos'){
+   const cap=(d.children||[]).find(b=>b.tipo==='capitulo'),img=(cap?.children||[]).find(b=>b.tipo==='imagen'&&b.tipoImagen==='plano-anexo');
+   if(img){
+    if(cuerpo[cuerpo.length-1])cuerpo.push('');
+    y=top;titulo(limpiar(cap.titulo||d.titulo),raiz);
+    const im=await foto(img.imagen),alto=y-60,anchoDisponible=W;
+    const k=Math.min(anchoDisponible/im.h,alto/im.w),w=im.h*k,h=im.w*k;
+    y-=h;poner(drawIzquierda(im,X+(W-w)/2,y,w,h));y=55;
+    continue;
+   }
+  }
   await bloques(d,raiz);
   for(const e of resultados(d).filter(e=>e.sistema==='Autoprotección')){
    titulo('Evaluación de riesgos',raiz);
