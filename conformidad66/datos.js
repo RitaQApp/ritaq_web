@@ -112,7 +112,6 @@ async function base(){
  const comunes=await registro(archivo.datos.firmas,ident,true);
  return {ident,archivo,comunes};
 }
-export async function baseInstalaciones(){return {...await base(),soloLocales:true,cambios:[]};}
 export async function catalogo(){
  const b=await base(),items=[];
  const vs=(await maestro()).datos.vinculos.filter(v=>v.sistema==='Autoprotección');
@@ -133,7 +132,7 @@ async function analizar(ruta,x,b,locales){
    for(const i of await piezas(d)){
      const fecha=(i.comun&&b.comunes.get('Gatera:'+i.clave))||locales.get(ambito+':'+i.clave);
      if(fecha)fechas.push(fecha);
-     else if(i.comun&&(b.espera?.has(i.clave)||b.soloLocales))espera=true;
+     else if(i.comun&&b.espera?.has(i.clave))espera=true;
      else cambios.push(i);
    }
  }
@@ -152,70 +151,14 @@ export async function vigentes(ruta){
  }
  return result;
 }
-
-// Recupera los elementos específicos que una versión intermedia de Profesionales
-// guardó como un array dentro del plan. No toca el registro de conformidades.
-export function normalizarPropuestaPAU(xs){
- let modificada=false;
- const instalaciones=xs.map(x=>{
-  if(!Array.isArray(x.plan?.elementos))return x;
-  const vistos=new Map(),elementos=[];
-  let cambio=false;
-  for(const grupo of x.plan.elementos){
-   const lote=Array.isArray(grupo)?grupo:[grupo];
-   if(Array.isArray(grupo)){
-    if(!grupo.length||!grupo.every(d=>d&&typeof d==='object'&&!Array.isArray(d)&&['2','2-planos'].includes(d.formularioPAU)&&Array.isArray(d.children)&&d.id))throw Error('Estructura del plan no reconocida. No se han cambiado los datos.');
-    cambio=true;
-   }
-   for(let d of lote){
-    if(!d||Array.isArray(d)||typeof d!=='object'||!Array.isArray(d.children))throw Error('Elemento del plan no reconocido. No se han cambiado los datos.');
-    if(typeof d.id!=='string'||!d.id.trim()){
-     d={...d,id:crypto.randomUUID()};cambio=true;
-    }
-    if(vistos.has(d.id)){
-     const previo=vistos.get(d.id);cambio=true;
-     if(JSON.stringify(limpiar(previo))===JSON.stringify(limpiar(d)))continue;
-     d={...d,id:crypto.randomUUID()};
-    }
-    vistos.set(d.id,d);elementos.push(d);
-   }
-  }
-  if(!cambio)return x;
-  modificada=true;
-  return {...x,plan:{...x.plan,elementos}};
- });
- return {instalaciones,modificada};
-}
-async function repararPropuestaPAU(ruta,xs,signal){
- if(!tecnico())return xs;
- const {instalaciones,modificada}=normalizarPropuestaPAU(xs);
- if(!modificada)return xs;
- const nombre=propuestas(ruta),previo=await opcional(nombre,null);
- if(!previo.datos||!previo.rev||await hash(previo.datos.instalaciones)!==await hash(xs))throw Error('La propuesta ha cambiado mientras se reparaba. Actualiza los avisos.');
- signal?.throwIfAborted();
- const dato={...previo.datos,instalaciones};
- await guardar(nombre,dato,previo.rev);
- const real=await leer(nombre);
- if(!real.rev||await hash(real.datos)!==await hash(dato))throw Error('No se pudo confirmar la corrección. Actualiza los avisos.');
- return real.datos.instalaciones;
-}
-
-function validarInstalacionPAU(x){
- const elementos=x.plan?.elementos;
- if(!Array.isArray(elementos)||elementos.some(d=>!d||Array.isArray(d)||typeof d.id!=='string'||!d.id.trim()||!Array.isArray(d.children))||new Set(elementos.map(d=>d.id)).size!==elementos.length)
-  throw Error('Estructura de elementos incorrecta. Actualiza los avisos antes de aprobar.');
-}
-
 export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  b=b||await base();
- const [a,originales]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
+ const [a,xs]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
  signal?.throwIfAborted();
- const xs=await repararPropuestaPAU(ruta,originales,signal);
  const lista=[],registros=[];
  let espera=false;
  for(const x of xs){
    if(!x.plan?.elementos?.length)continue;
-   validarInstalacionPAU(x);
    const previo=a.datos.registros.find(t=>t.instalacion.id===x.id);
    const r=await analizar(ruta,x,b,a.locales);
    if(r.cambios.length||r.espera){
@@ -270,20 +213,18 @@ async function registrarElemento(a,ident,declaracion,firma){
 }
 export async function aprobar(a,ident){
  if(!tecnico()||!ident||!a.cambios.length)throw Error('Comprueba el acceso, el certificado y los cambios.');
- if(a.ambito!=='Gatera')validarInstalacionPAU(a.x);
  const declaracion={version,accion,nombre:ident.nombre,usuario:'ALS',fecha:new Date().toISOString(),ambito:a.ambito,claves:conjunto(a.cambios)};
  const firma=await firmar(declaracion);
  if(a.ambito==='Gatera'&&a.origenGuardado&&a.cambios.length===1&&!a.cambios[0].riesgo){
   return registrarElemento(a,ident,declaracion,firma);
  }
- const b=a.ambito!=='Gatera'&&a.cambios.every(i=>!i.comun)?await baseInstalaciones():await catalogo();
+ const b=await catalogo();
  if(!tecnico()||firma.certificado!==ident.certificado||b.ident?.certificado!==ident.certificado||b.ident.nombre!==ident.nombre)throw Error('Certificado diferente del vinculado.');
  let actual=b,archivo=b.archivo,ruta=globales;
  if(a.ambito!=='Gatera'){
    archivo=await archivoCliente(a.ruta,b);ruta=publicadas(a.ruta);
    const x=(await borradores(a.ruta)).find(y=>y.id===a.x.id);
    if(!x||await hash(x)!==await hash(a.x))throw Error('Ha cambiado la propuesta. Vuelve a revisarla.');
-   validarInstalacionPAU(x);
    actual=await analizar(a.ruta,x,b,archivo.locales);
  }
  if(a.ambito==='Gatera'&&a.origenGuardado){
@@ -291,15 +232,6 @@ export async function aprobar(a,ident){
    actual={...actual,cambios:actual.cambios.filter(i=>solicitadas.has(i.clave))};
  }
  if(actual.ambito!==a.ambito||await hash(conjunto(actual.cambios))!==await hash(declaracion.claves))throw Error('Han cambiado los contenidos. Actualiza la bandeja.');
- // Firma y publicación de la misma revisión en una escritura con control de versión.
- // No se publica si queda contenido técnico común sin conformidad.
- if(a.ambito!=='Gatera'&&!actual.espera){
-   const informe=await comprobarPlan(actual.x,a.co?.id);
-   if(await hash(actual.x)!==await hash((await borradores(a.ruta)).find(y=>y.id===actual.x.id)))throw Error('La propuesta ha cambiado. Vuelve a revisar.');
-   const registros=archivo.datos.registros.filter(r=>r.instalacion.id!==actual.x.id);
-   registros.push({instalacion:actual.x,parcial:!!informe});
-   archivo.datos.registros=registros;
- }
  archivo.datos.firmas.push({declaracion,...firma});
  await guardar(ruta,archivo.datos,archivo.rev);
 }
