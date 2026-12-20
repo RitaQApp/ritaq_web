@@ -1,5 +1,5 @@
 import {crearAccesos,verificar,maestroIndividual} from './accesos.js?v=31';
-import {mostrarPortada} from './portada.js?v=119';
+import {mostrarPortada} from './portada.js?v=120';
 import {iniciarFirmaSesion} from '../conformidad66/firma-config.js?v=92';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
 import {leer,guardar,maestro,el,boton} from '../profesionales/datos.js?v=16';
