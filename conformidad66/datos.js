@@ -112,6 +112,7 @@ async function base(){
  const comunes=await registro(archivo.datos.firmas,ident,true);
  return {ident,archivo,comunes};
 }
+export async function baseInstalaciones(){return {...await base(),soloLocales:true,cambios:[]};}
 export async function catalogo(){
  const b=await base(),items=[];
  const vs=(await maestro()).datos.vinculos.filter(v=>v.sistema==='Autoprotección');
@@ -132,7 +133,7 @@ async function analizar(ruta,x,b,locales){
    for(const i of await piezas(d)){
      const fecha=(i.comun&&b.comunes.get('Gatera:'+i.clave))||locales.get(ambito+':'+i.clave);
      if(fecha)fechas.push(fecha);
-     else if(i.comun&&b.espera?.has(i.clave))espera=true;
+     else if(i.comun&&(b.espera?.has(i.clave)||b.soloLocales))espera=true;
      else cambios.push(i);
    }
  }
@@ -199,6 +200,12 @@ async function repararPropuestaPAU(ruta,xs,signal){
  return real.datos.instalaciones;
 }
 
+function validarInstalacionPAU(x){
+ const elementos=x.plan?.elementos;
+ if(!Array.isArray(elementos)||elementos.some(d=>!d||Array.isArray(d)||typeof d.id!=='string'||!d.id.trim()||!Array.isArray(d.children))||new Set(elementos.map(d=>d.id)).size!==elementos.length)
+  throw Error('Estructura de elementos incorrecta. Actualiza los avisos antes de aprobar.');
+}
+
 export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  b=b||await base();
  const [a,originales]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
@@ -208,6 +215,7 @@ export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  let espera=false;
  for(const x of xs){
    if(!x.plan?.elementos?.length)continue;
+   validarInstalacionPAU(x);
    const previo=a.datos.registros.find(t=>t.instalacion.id===x.id);
    const r=await analizar(ruta,x,b,a.locales);
    if(r.cambios.length||r.espera){
@@ -262,18 +270,20 @@ async function registrarElemento(a,ident,declaracion,firma){
 }
 export async function aprobar(a,ident){
  if(!tecnico()||!ident||!a.cambios.length)throw Error('Comprueba el acceso, el certificado y los cambios.');
+ if(a.ambito!=='Gatera')validarInstalacionPAU(a.x);
  const declaracion={version,accion,nombre:ident.nombre,usuario:'ALS',fecha:new Date().toISOString(),ambito:a.ambito,claves:conjunto(a.cambios)};
  const firma=await firmar(declaracion);
  if(a.ambito==='Gatera'&&a.origenGuardado&&a.cambios.length===1&&!a.cambios[0].riesgo){
   return registrarElemento(a,ident,declaracion,firma);
  }
- const b=await catalogo();
+ const b=a.ambito!=='Gatera'&&a.cambios.every(i=>!i.comun)?await baseInstalaciones():await catalogo();
  if(!tecnico()||firma.certificado!==ident.certificado||b.ident?.certificado!==ident.certificado||b.ident.nombre!==ident.nombre)throw Error('Certificado diferente del vinculado.');
  let actual=b,archivo=b.archivo,ruta=globales;
  if(a.ambito!=='Gatera'){
    archivo=await archivoCliente(a.ruta,b);ruta=publicadas(a.ruta);
    const x=(await borradores(a.ruta)).find(y=>y.id===a.x.id);
    if(!x||await hash(x)!==await hash(a.x))throw Error('Ha cambiado la propuesta. Vuelve a revisarla.');
+   validarInstalacionPAU(x);
    actual=await analizar(a.ruta,x,b,archivo.locales);
  }
  if(a.ambito==='Gatera'&&a.origenGuardado){
@@ -281,6 +291,15 @@ export async function aprobar(a,ident){
    actual={...actual,cambios:actual.cambios.filter(i=>solicitadas.has(i.clave))};
  }
  if(actual.ambito!==a.ambito||await hash(conjunto(actual.cambios))!==await hash(declaracion.claves))throw Error('Han cambiado los contenidos. Actualiza la bandeja.');
+ // Firma y publicación de la misma revisión en una escritura con control de versión.
+ // No se publica si queda contenido técnico común sin conformidad.
+ if(a.ambito!=='Gatera'&&!actual.espera){
+   const informe=await comprobarPlan(actual.x,a.co?.id);
+   if(await hash(actual.x)!==await hash((await borradores(a.ruta)).find(y=>y.id===actual.x.id)))throw Error('La propuesta ha cambiado. Vuelve a revisar.');
+   const registros=archivo.datos.registros.filter(r=>r.instalacion.id!==actual.x.id);
+   registros.push({instalacion:actual.x,parcial:!!informe});
+   archivo.datos.registros=registros;
+ }
  archivo.datos.firmas.push({declaracion,...firma});
  await guardar(ruta,archivo.datos,archivo.rev);
 }
