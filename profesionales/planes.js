@@ -44,7 +44,7 @@ export function autoproteccion({cliente,ruta,autHer,datos,id,seleccion,persistir
    panel.append(el('p','Revisa el formato de instalaciones en Dropbox.'));return d;
  }
  const centro=centros.find(x=>x.id===seleccion.id);
- const docs=centro?.plan.elementos||[];
+ const docs=(centro?.plan.elementos||[]).flatMap(d=>Array.isArray(d)&&d.every(x=>['2','2-planos'].includes(x?.formularioPAU)&&x.id&&Array.isArray(x.children))?d:[d]);
  const generales=docs.filter(x=>!x.formularioPAU);
  const guardado=(texto,fn)=>accion(texto,()=>task(fn));
  async function actualizar(c){
@@ -90,11 +90,12 @@ export function autoproteccion({cliente,ruta,autHer,datos,id,seleccion,persistir
     const aviso=el('p','Consultando la estructura y el borrador de '+centro.nombre+'…');aviso.setAttribute('role','status');panel.append(aviso);
     try{
      const {especificos}=await import('./especificos.js?v=106');
-     await especificos({panel,centro,cliente,ruta,volver:alPlan,enviar:async doc=>{
+     await especificos({panel,centro:{...centro,plan:{...centro.plan,elementos:docs}},cliente,ruta,volver:alPlan,enviar:async doc=>{
        const lote=Array.isArray(doc)?doc:[doc];
        const grupos=new Set(lote.map(x=>x.formularioPAU));
        if(grupos.has('2'))grupos.add('2-planos');
        const elementos=[...docs.filter(x=>!grupos.has(x.formularioPAU)),...lote];
+       if(elementos.some(x=>!x.id||!Array.isArray(x.children))||new Set(elementos.map(x=>x.id)).size!==elementos.length)throw Error('El plan contiene elementos sin identificar o duplicados. Actualiza las revisiones en Gatera.');
        const instalaciones=centros.map(x=>x.id===centro.id?{...x,plan:{...x.plan,elementos}}:x);
        await persistir({...datos,instalaciones},centro);
        alPlan();
