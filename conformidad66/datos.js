@@ -151,10 +151,59 @@ export async function vigentes(ruta){
  }
  return result;
 }
+
+// Recupera los elementos específicos que una versión intermedia de Profesionales
+// guardó como un array dentro del plan. No toca el registro de conformidades.
+export function normalizarPropuestaPAU(xs){
+ let modificada=false;
+ const instalaciones=xs.map(x=>{
+  if(!Array.isArray(x.plan?.elementos))return x;
+  const vistos=new Map(),elementos=[];
+  let cambio=false;
+  for(const grupo of x.plan.elementos){
+   const lote=Array.isArray(grupo)?grupo:[grupo];
+   if(Array.isArray(grupo)){
+    if(!grupo.length||!grupo.every(d=>d&&typeof d==='object'&&!Array.isArray(d)&&['2','2-planos'].includes(d.formularioPAU)&&Array.isArray(d.children)&&d.id))throw Error('Estructura del plan no reconocida. No se han cambiado los datos.');
+    cambio=true;
+   }
+   for(let d of lote){
+    if(!d||Array.isArray(d)||typeof d!=='object'||!Array.isArray(d.children))throw Error('Elemento del plan no reconocido. No se han cambiado los datos.');
+    if(typeof d.id!=='string'||!d.id.trim()){
+     d={...d,id:crypto.randomUUID()};cambio=true;
+    }
+    if(vistos.has(d.id)){
+     const previo=vistos.get(d.id);cambio=true;
+     if(JSON.stringify(limpiar(previo))===JSON.stringify(limpiar(d)))continue;
+     d={...d,id:crypto.randomUUID()};
+    }
+    vistos.set(d.id,d);elementos.push(d);
+   }
+  }
+  if(!cambio)return x;
+  modificada=true;
+  return {...x,plan:{...x.plan,elementos}};
+ });
+ return {instalaciones,modificada};
+}
+async function repararPropuestaPAU(ruta,xs,signal){
+ if(!tecnico())return xs;
+ const {instalaciones,modificada}=normalizarPropuestaPAU(xs);
+ if(!modificada)return xs;
+ const nombre=propuestas(ruta),previo=await opcional(nombre,null);
+ if(!previo.datos||!previo.rev||await hash(previo.datos.instalaciones)!==await hash(xs))throw Error('La propuesta ha cambiado mientras se reparaba. Actualiza los avisos.');
+ signal?.throwIfAborted();
+ const dato={...previo.datos,instalaciones};
+ await guardar(nombre,dato,previo.rev);
+ const real=await leer(nombre);
+ if(!real.rev||await hash(real.datos)!==await hash(dato))throw Error('No se pudo confirmar la corrección. Actualiza los avisos.');
+ return real.datos.instalaciones;
+}
+
 export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  b=b||await base();
- const [a,xs]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
+ const [a,originales]=await Promise.all([archivoCliente(ruta,b),borradores(ruta)]);
  signal?.throwIfAborted();
+ const xs=await repararPropuestaPAU(ruta,originales,signal);
  const lista=[],registros=[];
  let espera=false;
  for(const x of xs){
