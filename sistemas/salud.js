@@ -42,7 +42,13 @@ export function iniciarSalud(){
      <button type="button" id="capitulo5PAU">5. Mantenimiento de instalaciones y equipos</button>
      <button type="button" id="planosPAU">PLANOS</button>
    </div>
+   <button id="plantillasPAU" type="button" style="width:100%;margin-top:14px;color:#00595f;background:#d9efef;border:1px solid #008b95">Plantillas aprobadas</button>
    <button id="volverEspecificosPAU" type="button">Volver</button>
+ </section>
+ <section hidden id="listaPlantillasPAU">
+  <h2 tabindex="-1" id="tituloRegistroPAU">Plantillas aprobadas</h2>
+  <div id="registroPAU"></div>
+  <button type="button" id="volverRegistroPAU">Volver</button>
  </section>
  <section hidden id="disenarCapitulo1">
    <h2 tabindex="-1" id="tituloFormulario1">1. Identificación de titulares y emplazamiento</h2>
@@ -101,6 +107,11 @@ export function iniciarSalud(){
      boton.focus();
    };
  }
+ id('plantillasPAU').onclick=()=>{
+  const v=id('volverRegistroPAU');
+  abrirApartado(id('menuEspecificosPAU'),id('plantillasPAU'),id('listaPlantillasPAU'),id('tituloRegistroPAU'),v);
+  catalogoPlantillasPAU(id('registroPAU'),v);
+ };
  let reabrirFormulario;
  id('capitulo1PAU').onclick=async()=>{
    const panel=id('formularioPAU1'),volver=id('volverFormulario1');
@@ -398,4 +409,140 @@ async function abrirCapituloDos(p,volver,anexo=false){
   if(dirty&&!confirm('¿Salir sin guardar los cambios en la plantilla?')){e.stopImmediatePropagation();return;}
   window.removeEventListener('beforeunload',salir);volver.removeEventListener('click',cerrar,true);p.replaceChildren();
  },true);
+}
+
+// El catálogo conserva una copia por aprobación. No modifica las propuestas ni la firma de los planes.
+const registroPAU='09_PLANTILLAS_APROBADAS_PAU.json';
+const fuentesPAU={'1':'09_FORMULARIO_PAU_1.json','2':'09_PLANTILLA_PAU_2.json'};
+const igualPAU=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function validarRegistroPAU(d){
+ if(d?.version!==1||!d.vigentes||!Array.isArray(d.aprobadas)||!Array.isArray(d.historial))throw Error('Registro de plantillas no reconocido.');
+ const ids=new Set();
+ for(const x of d.aprobadas){
+  if(!x.id||ids.has(x.id)||!x.rev||x.datos?.capitulo!==x.capitulo||!x.datos.apartados?.length||!x.nombre?.trim())throw Error('Revisa el registro de plantillas.');
+  ids.add(x.id);
+ }
+ for(const cap of Object.keys(d.vigentes))if(!d.aprobadas.some(x=>x.capitulo===cap&&x.id===d.vigentes[cap]))throw Error('La plantilla en vigor no se encuentra en el listado.');
+ return d;
+}
+async function registroActualPAU(){
+ try{const r=await leer(registroPAU);if(!r.rev)throw Error('No se pudo identificar la revisión.');validarRegistroPAU(r.datos);return r;}
+ catch(e){if(!e.ausente)throw e;return {datos:{version:1,aprobadas:[],vigentes:{},historial:[]}};}
+}
+function cambioPlantillaPAU(d,cap,usuario,v,nueva,activar,fecha){
+ const datos=structuredClone(d);
+ if(nueva){
+  if(datos.aprobadas.some(x=>x.capitulo===cap&&x.rev===v.rev))throw Error('Esa revisión ya está aprobada.');
+  datos.aprobadas.push(v);
+ }
+ if(!datos.aprobadas.some(x=>x.capitulo===cap&&x.id===v.id))throw Error('Versión no disponible.');
+ if(activar||!datos.vigentes[cap])datos.vigentes[cap]=v.id;
+ datos.historial.push({fecha,usuario,capitulo:cap,id:v.id,accion:nueva?'aprobar':'activar',vigente:datos.vigentes[cap]});
+ return validarRegistroPAU(datos);
+}
+function catalogoPlantillasPAU(panel,volver){
+ const el=(p,t,s='',c='')=>{const x=document.createElement(t);x.textContent=s;x.className=c;p.append(x);return x;};
+ panel.replaceChildren();
+ el(panel,'style',`
+ .panel:has(#listaPlantillasPAU:not([hidden])){width:min(1040px,100%);max-width:100%;margin:auto}
+ #registroPAU{text-align:left;overflow-wrap:anywhere;line-height:1.35}
+ #registroPAU .tarjeta{border:1px solid #85bfc1;border-radius:8px;margin:12px 0;padding:13px}
+ #registroPAU .linea{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+ #registroPAU .linea strong{flex:1 1 270px}
+ #registroPAU button{width:auto;height:auto;min-height:37px;padding:7px 12px;margin:0;font:inherit;background:#e6f4f4;color:#00595f;border:1px solid #008b95;border-radius:6px}
+ #registroPAU button:hover,#registroPAU button.activa{background:#00767e;color:white}
+ #registroPAU input[type=text]{min-width:0;flex:1 1 260px;font:inherit;padding:7px;margin:0}
+ #registroPAU input[type=checkbox]{width:18px;height:18px;margin:0 6px;vertical-align:middle}
+ #registroPAU label{margin:0}
+ #registroPAU summary{cursor:pointer;padding:7px 0}
+ #registroPAU .estado{background:#e8f4f4;padding:8px 10px;border-left:4px solid #008b95}
+ #registroPAU .error{background:#fff1ed;color:#9e1111;border-color:#9e1111}
+ #registroPAU .vigente{border-left:6px solid #008b95}
+ #registroPAU small{display:block;color:#385778}
+ #registroPAU h3{margin:14px 0 6px}
+ `);
+ const aviso=el(panel,'p','','estado'),acciones=el(panel,'div','','linea'),lista=el(panel,'div');
+ aviso.setAttribute('role','status');
+ const btn=(p,t,f,c='')=>{const x=el(p,'button',t,c);x.type='button';x.onclick=f;return x;};
+ const titulo=cap=>document.getElementById('capitulo'+cap+'PAU').textContent;
+ const fecha=s=>new Date(s).toLocaleString('es-ES',{timeZone:'Europe/Madrid'});
+ const autor=()=>{const u=window.usuarioActivo?.();if(!u?.administrador||String(u.usuario).trim().toUpperCase()!=='ALS')return '';return 'ALS';};
+ function detalle(p,d){
+  const det=el(p,'details');el(det,'summary','Ver estructura · '+d.apartados.length+' apartados');
+  for(const [i,a] of d.apartados.entries()){
+   el(det,'strong',d.capitulo+'.'+(i+1)+'. '+a.nombre);
+   const ul=el(det,'ul');
+   for(const b of a.bloques||a.tablas){
+    const campos=b.campos||b.filas.flatMap(x=>x.campos);
+    const li=el(ul,'li',b.nombre+(b.tipo?' · '+tipos2[b.tipo]+' · '+modalidades2[b.modo]+(b.repetible?' · Repetible':''):''));
+    if(b.contenido)el(li,'p',b.contenido);
+    if(campos.length)el(li,'small',campos.map(x=>x.nombre+' ('+x.tipo+(x.obligatorio?', obligatorio':x.modo?', '+modalidades2[x.modo]:'')+(x.opciones?.length?' · '+x.opciones.join(' / '):'')+(x.origen?' · '+x.origen:'')+')').join(' · '));
+   }
+  }
+  if(d.anexo)el(det,'p','Planos · Imagen reducida con referencia en el capítulo y a página completa en el anexo.');
+ }
+ let ocupado=false,registro;
+ async function ejecutar(fn){
+  if(ocupado)return;ocupado=lista.inert=acciones.inert=volver.disabled=true;
+  aviso.className='estado';aviso.textContent='Comprobando las plantillas en Dropbox…';
+  try{await fn();}catch(e){aviso.textContent=e.message+' Actualiza el listado antes de continuar.';aviso.className='estado error';}
+  finally{ocupado=lista.inert=acciones.inert=volver.disabled=false;}
+ }
+ function actuar(cap,v,nueva,activar){
+  const usuario=autor();if(!usuario){alert('La aprobación corresponde a ALS.');return;}
+  if(!v.nombre.trim()){alert('Indica un nombre para distinguir la versión.');return;}
+  const mensaje=(nueva?'Aprobar':'Poner en vigor')+' «'+v.nombre+'» del capítulo '+cap+' (revisión '+v.datos.revision+'). '+(activar?'Será la opción predeterminada en Profesionales. ':'Se conservará la plantilla en vigor. ')+'Los planes ya firmados no cambian. ¿Continuar?';
+  if(!confirm(mensaje))return;
+  ejecutar(async()=>{
+   if(nueva){
+    const r=await leer(fuentesPAU[cap]);
+    if(!r.rev||r.rev!==v.rev||!igualPAU(r.datos,v.datos))throw Error('La plantilla ha cambiado.');
+    v.fecha=new Date().toISOString();v.usuario=usuario;
+   }
+   const actual=await registroActualPAU();
+   if(actual.rev!==registro.rev||autor()!==usuario)throw Error('La sesión o el catálogo han cambiado.');
+   const dato=cambioPlantillaPAU(actual.datos,cap,usuario,v,nueva,activar,new Date().toISOString());
+   const rev=await guardar(registroPAU,dato,actual.rev);
+   const real=await registroActualPAU();
+   if(!rev||real.rev!==rev||!igualPAU(real.datos,dato))throw Error('No se pudo confirmar la operación.');
+   await pintar();aviso.textContent=(nueva?'Aprobación':'Cambio de vigencia')+' verificado en Dropbox · '+v.nombre;
+  });
+ }
+ async function pintar(){
+  lista.replaceChildren();
+  registro=await registroActualPAU();
+  const {aprobadas,vigentes}=registro.datos;
+  aviso.textContent=aprobadas.length?'Plantillas aprobadas · '+aprobadas.length:'Todavía no hay plantillas aprobadas.';
+  el(lista,'h3','Versiones aprobadas');
+  el(lista,'p','En vigor indica la versión predeterminada. Las demás versiones aprobadas siguen disponibles para cada instalación.');
+  for(const cap of Object.keys(fuentesPAU)){
+   const versiones=aprobadas.filter(x=>x.capitulo===cap).reverse().sort((a,b)=>Number(b.id===vigentes[cap])-Number(a.id===vigentes[cap]));
+   el(lista,'h4',titulo(cap));
+   if(!versiones.length)el(lista,'small','Sin versiones aprobadas');
+   for(const v of versiones){
+    const activa=vigentes[cap]===v.id,box=el(lista,'div','','tarjeta'+(activa?' vigente':'')),f=el(box,'div','','linea');
+    el(f,'strong',v.nombre+' · Rev. '+v.datos.revision);el(f,'span',activa?'En vigor':'Disponible');
+    if(!activa&&autor())btn(f,'Poner en vigor',()=>actuar(cap,v,false,true));
+    el(box,'small','Aprobada por '+v.usuario+' · '+fecha(v.fecha));detalle(box,v.datos);
+   }
+  }
+  el(lista,'h3','Plantillas guardadas en Gatera');
+  el(lista,'p','Aprueba aquí la revisión guardada de cada capítulo. Cada aprobación conserva una copia independiente.');
+  for(const [cap,file] of Object.entries(fuentesPAU)){
+   const box=el(lista,'div','','tarjeta');el(box,'strong',titulo(cap));
+   try{
+    const {datos:d,rev}=await leer(file);
+    if(!rev||d.capitulo!==cap||d.version!==1||!d.revision||!d.apartados.length)throw Error('Estructura no válida.');
+    if(cap==='2')validar2(d);
+    const existe=aprobadas.some(x=>x.capitulo===cap&&x.rev===rev);
+    el(box,'small','Revisión '+d.revision+(existe?' · Ya aprobada':' · Pendiente de aprobación'));detalle(box,d);
+    if(existe||!autor())continue;
+    const f=el(box,'div','','linea'),nombre=el(f,'input');nombre.type='text';nombre.maxLength=100;nombre.setAttribute('aria-label','Nombre de versión del capítulo '+cap);
+    nombre.value=titulo(cap).slice(3)+' · R'+d.revision;
+    const l=el(f,'label'),active=el(l,'input');active.type='checkbox';active.checked=true;active.disabled=!vigentes[cap];l.append('Poner en vigor');
+    btn(f,'Aprobar revisión '+d.revision,()=>actuar(cap,{id:crypto.randomUUID(),capitulo:cap,rev,nombre:nombre.value.trim(),datos:d},true,active.checked),'activa');
+   }catch(e){el(box,'p',e.ausente?'No hay una estructura guardada.':e.message);}
+  }
+ }
+ btn(acciones,'Actualizar listado',()=>ejecutar(pintar));ejecutar(pintar);
 }
