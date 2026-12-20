@@ -26,6 +26,7 @@ td,th{padding:3px;border-bottom:1px solid #bbc9cf;text-align:left;overflow-wrap:
 .her-resultados :is(td,th):nth-child(n+2):nth-child(-n+4){width:7%}
 .her-resultados :is(td,th):nth-child(5){width:20%}
 .aviso{border:1px solid #002060;color:#002060;padding:5pt;margin:0 0 5pt;font-size:10pt}
+.licencia{color:#006b73;background:#d1e4e6;border-color:#006b73;white-space:pre-line;text-align:justify;font:10pt/1.2 Tecnico,sans-serif}
 .parcial{color:#97001c;background:#c0000015;border-color:#c00000}
 .indice,.indice p{font:10pt/1 Tecnico,sans-serif;text-align:justify;margin:0;padding:0}
 .indice p{display:flex;align-items:baseline;align-items:last baseline;gap:3pt}
@@ -178,6 +179,10 @@ export async function imprimir(w,c,elegidos,organizacion,centro,parcial,firmas={
    if(parcial){
      const alerta=el('div','EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Este documento recoge únicamente parte de la información de la instalación y no sustituye al plan completo.');
      alerta.className='aviso parcial';avisos.push(alerta);
+   }
+      if(firmas.incluirLicencia===true){
+   const licencia=el('div','Este documento es propiedad de '+c.nombre+'.\nElaborado por '+(firmas.tecnico||firmas.autor||c.nombre)+'.\nSe permite y recomienda su reproducción y difusión, siempre que se cite la fuente, se respeten los contenidos originales y no se utilice con fines comerciales.\nLicencia Creative Commons Atribución / Reconocimiento - No Comercial - Sin Derivados 4.0 Internacional (CC BY-NC-ND 4.0).\nhttps://creativecommons.org/licenses/by-nc-nd/4.0/');
+   licencia.className='aviso licencia';avisos.push(licencia);
    }
    const origen=el('section'),lectura=lector(origen);
    for(const o of elegidos){
