@@ -301,6 +301,7 @@ function versionesPAU(reg,cap,preferida,revAnterior){
  return {lista,version};
 }
 export async function especificos(ctx){
+ if(ctx.contratoPAU!==117)throw Error('La página de Profesionales es de una versión anterior. Actualízala antes de guardar.');
  const {panel,centro,ruta,volver}=ctx;
  const raiz=[ruta,centro.id,centro.plan.id];
  const archivo=(await fichero([...raiz,'plantillas'])).replace('11_BORRADOR_PAU1_','11_SELECCION_PAU_');
@@ -523,7 +524,7 @@ async function editarDos(ctx,version,regresar,modo){
    const doc=documentosDos(d,v,centro,version);
    const conflicto=centro.plan.elementos.some(x=>!['2','2-planos'].includes(x.formularioPAU)&&(x.posicionPlan==='2'||doc.slice(1).some(y=>y.posicionPlan===x.posicionPlan)));
    if(conflicto)throw Error('Ya existe contenido en las posiciones del capítulo 2 o de los planos. Revisa el plan antes de enviar.');
-   await ctx.enviar(doc);limpiar();
+   await ctx.enviar(doc[0],doc.slice(1));limpiar();
   }finally{busy=root.inert=false;}
  }
  function fig(p,k,mapa,hoja=false){
