@@ -32,7 +32,7 @@ export async function documentacion(area,c,id,volver){
    propuesta={datos:registro,rev:nueva};
    datos={...original,instalaciones:registro.instalaciones};
    if(centroEnviado){
-     status.textContent='✓ Capítulo 1 de '+centroEnviado.nombre+' enviado a revisión técnica y verificado en Dropbox. Usuarios conserva la última versión aprobada.';
+     status.textContent='✓ Elementos específicos de '+centroEnviado.nombre+' enviado a revisión técnica y verificado en Dropbox. Usuarios conserva la última versión aprobada.';
      status.scrollIntoView({block:'center'});
      return;
    }
