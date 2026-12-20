@@ -245,8 +245,6 @@ async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre
     if(centro.plan.elementos.some(x=>x.formularioPAU!=='1'&&String(x.posicionPlan)==='1')){
      aviso('Ya existe otro capítulo 1 en esta instalación. Revisa el plan antes de enviar.','mal106');return;
     }
-    const noDisponibles=campos(d).filter(c=>c.obligatorio&&sinDato(vals[c.id]));
-    if(!confirm('¿Enviar el capítulo 1 de '+centro.nombre+' a revisión técnica?'+(noDisponibles.length?' Hay campos obligatorios con N/A o guion que debe revisar el técnico: '+noDisponibles.map(c=>c.nombre).join(', ')+'.':'')+(enviado?' Se actualizará la propuesta del capítulo.':'')))return;
    }
    ocupado=true;contenido.inert=true;pie.inert=true;
    try{
@@ -272,7 +270,7 @@ async function fichaUno({panel,centro,cliente,ruta,volver,enviar},{ambito,nombre
   }
   const save=boton('Guardar borrador',()=>ejecutar(false));
   const preview=boton('Vista previa',()=>{vista=!vista;pintar();progreso.scrollIntoView({block:'start'});});
-  const send=boton('Enviar a revisión técnica',()=>ejecutar(true));send.className='enviar106';
+  const send=boton('Guardar definitivo',()=>ejecutar(true));send.className='enviar106';
   pie.append(save,preview,send);pintar();
  }
  menu();
@@ -503,7 +501,7 @@ async function editarDos(ctx,version,regresar,modo){
   z.oninput=()=>{set(z.value);marcar();};
  }
  async function guardar2(){
-  if(!dirty&&rev){mensaje('Borrador ya guardado');return;}
+  if(!dirty&&rev){if((await leer(archivo)).rev!==rev)throw Error('Otra persona ha modificado el borrador. Vuelve a abrir el formulario.');mensaje('Borrador ya guardado');return;}
   busy=root.inert=true;mensaje('Guardando en Dropbox…');
   try{
    const actual=await registroActualPAU();
@@ -517,7 +515,6 @@ async function editarDos(ctx,version,regresar,modo){
   }finally{busy=root.inert=false;}
  }
  async function enviar2(){
-  if(!confirm('¿Enviar el capítulo 2 y su anexo de planos a revisión técnica? Se conservarán el capítulo 1 y todos los elementos generales.'))return;
   await guardar2();
   busy=root.inert=true;mensaje('Incorporando el capítulo 2 y sus planos al plan de la instalación…');
   try{
@@ -615,12 +612,12 @@ async function editarDos(ctx,version,regresar,modo){
   btn(f,'Volver a específicos',()=>{if(!dirty||confirm('¿Salir sin guardar?')){limpiar();regresar();}});
   for(const [k,n] of [['edit','Cumplimentar'],['vista','Vista previa del capítulo'],['anexo','PLANOS']])btn(f,n,()=>{modo=k;pintar();},modo===k?'sel2':'');
   btn(f,'Guardar borrador',guardar2);
-  btn(f,'Enviar capítulo 2 y planos a revisión técnica',enviar2,'enviar106');
+  btn(f,'Guardar definitivo',enviar2,'enviar106');
   if(modo==='edit'){
    const nav=add(root,'div','','nav2');
    d.apartados.forEach((a,i)=>btn(nav,'2.'+(i+1)+' · '+a.nombre,()=>{indice=i;pintar();},i===indice?'sel2':''));
    for(const b of d.apartados[indice].bloques)bloque(root,b,mapa,true);
-   btn(bar(root),'Guardar borrador',guardar2);importar();
+   const pie=bar(root);btn(pie,'Guardar borrador',guardar2);btn(pie,'Guardar definitivo',enviar2,'enviar106');importar();
   }else if(modo==='anexo'){
    add(root,'h3','Anexo de planos');
    if(!mapa.size)add(root,'p','Añade los planos desde el capítulo 2.');
