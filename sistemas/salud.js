@@ -42,13 +42,11 @@ export function iniciarSalud(){
      <button type="button" id="capitulo5PAU">5. Mantenimiento de instalaciones y equipos</button>
      <button type="button" id="planosPAU">PLANOS</button>
    </div>
-   <button id="plantillasPAU" type="button" style="width:100%;margin-top:14px;color:#00595f;background:#d9efef;border:1px solid #008b95">Plantillas aprobadas</button>
-   <button id="volverEspecificosPAU" type="button">Volver</button>
- </section>
- <section hidden id="listaPlantillasPAU">
+   <section id="listaPlantillasPAU">
   <h2 tabindex="-1" id="tituloRegistroPAU">Plantillas aprobadas</h2>
   <div id="registroPAU"></div>
-  <button type="button" id="volverRegistroPAU">Volver</button>
+   </section>
+   <button id="volverEspecificosPAU" type="button">Volver</button>
  </section>
  <section hidden id="disenarCapitulo1">
    <h2 tabindex="-1" id="tituloFormulario1">1. Identificación de titulares y emplazamiento</h2>
@@ -104,13 +102,26 @@ export function iniciarSalud(){
    volver.onclick=()=>{
      seccion.hidden=true;
      origen.hidden=false;
+     if(origen===especificos)refrescarRegistro();
      boton.focus();
    };
  }
- id('plantillasPAU').onclick=()=>{
-  const v=id('volverRegistroPAU');
-  abrirApartado(id('menuEspecificosPAU'),id('plantillasPAU'),id('listaPlantillasPAU'),id('tituloRegistroPAU'),v);
-  catalogoPlantillasPAU(id('registroPAU'),v);
+ const acceso=document.createElement('button');
+ acceso.type='button';acceso.id='accesoPlantillasPAU';
+ acceso.textContent='Plantillas aprobadas · Autoprotección';
+ acceso.style.cssText='grid-column:1/-1;height:auto;min-height:62px;padding:12px;color:#00595f';
+ const tiles=document.querySelector('.tiles');
+ tiles.append(acceso);
+ const especificos=id('menuEspecificosPAU'),atras=id('volverEspecificosPAU');
+ let directo=false;
+ function refrescarRegistro(){
+   catalogoPlantillasPAU(id('registroPAU'),atras);
+ }
+ acceso.onclick=()=>{
+   directo=true;tiles.hidden=true;id('ficha').hidden=true;
+   especificos.hidden=false;refrescarRegistro();
+   id('tituloRegistroPAU').focus();
+   id('tituloRegistroPAU').scrollIntoView({block:'start'});
  };
  let reabrirFormulario;
  id('capitulo1PAU').onclick=async()=>{
@@ -163,7 +174,13 @@ export function iniciarSalud(){
  link('generalesPAU','tipoPAU','menuPAU','tituloPAU');
  link('volverPAU','menuPAU','tipoPAU','generalesPAU');
  link('especificosPAU','tipoPAU','menuEspecificosPAU','tituloEspecificosPAU');
- link('volverEspecificosPAU','menuEspecificosPAU','tipoPAU','especificosPAU');
+ id('especificosPAU').addEventListener('click',()=>{directo=false;refrescarRegistro();});
+ atras.onclick=()=>{
+   especificos.hidden=true;
+   if(directo){tiles.hidden=false;acceso.focus();}
+   else{id('tipoPAU').hidden=false;id('especificosPAU').focus();}
+   directo=false;
+ };
 }
 
 import {leer,guardar} from '../profesionales/datos.js?v=16';
@@ -444,7 +461,7 @@ function catalogoPlantillasPAU(panel,volver){
  const el=(p,t,s='',c='')=>{const x=document.createElement(t);x.textContent=s;x.className=c;p.append(x);return x;};
  panel.replaceChildren();
  el(panel,'style',`
- .panel:has(#listaPlantillasPAU:not([hidden])){width:min(1040px,100%);max-width:100%;margin:auto}
+ .panel:has(#menuEspecificosPAU:not([hidden])){width:min(1040px,100%);max-width:100%;margin:auto}
  #registroPAU{text-align:left;overflow-wrap:anywhere;line-height:1.35}
  #registroPAU .tarjeta{border:1px solid #85bfc1;border-radius:8px;margin:12px 0;padding:13px}
  #registroPAU .linea{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
