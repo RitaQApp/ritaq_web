@@ -420,6 +420,38 @@ function validarFicha2(d,v,centro,version){
   if(!esId(k)||typeof r.titulo!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(r.imagen)||!(r.ancho>0&&r.alto>0))throw Error('Recurso de imagen no válido.');
  }
 }
+
+// Construcción de la revisión a partir de una única carga de planos del formulario.
+function documentosDos(d,v,centro,version){
+ const mapa=inventario2(d,v), anteriores=centro.plan.elementos;
+ const B=(tipo,id,attrs={})=>({tipo,id,titulo:'',children:[],filas:[],numero:'',texto:'',imagen:'',pie:'',...attrs});
+ const T=(id,texto)=>B('texto',id,{texto});
+ const imagen=(k,id,anexo=false)=>B('imagen',id,{imagen:v.recursos[k].imagen,pie:(mapa.has(k)?mapa.get(k)+' · ':'')+v.recursos[k].titulo,esProceso:anexo,tipoImagen:anexo?'plano-anexo':'plano-capitulo'});
+ const revision=String(d.revision),titulo2='Descripción de la actividad y del medio físico';
+ const apartados=d.apartados.map(a=>{
+   const children=[];
+   for(const b of a.bloques){
+     const x=v.respuestas[b.id],id=b.id;
+     if(b.tipo==='fijo'){if(b.contenido)children.push(T(id,b.contenido));continue;}
+     if(grafico2(b)){for(const k of x||[])children.push(imagen(k,id+'-'+k));continue;}
+     if(['tabla','ficha'].includes(b.tipo)){
+       const rows=(x||[]).filter(r=>Object.values(r).some(y=>y.trim()));
+       if(!rows.length)continue;
+       const cs=b.campos.filter(c=>rows.some(r=>r[c.id]?.trim()));
+       const filas=b.tipo==='ficha'?[['Dato','Valor'],...rows.flatMap(r=>cs.map(c=>[c.nombre,r[c.id]||'—']))]:[cs.map(c=>c.nombre),...rows.map(r=>cs.map(c=>r[c.id]||'—'))];
+       children.push(T(id+'-titulo',b.nombre),B('tabla',id,{filas}));continue;
+     }
+     if(x?.trim())children.push(T(id,(id.startsWith('entorno-')?b.nombre+'\n':'')+x));
+   }
+   return B('apartado',a.id,{titulo:a.nombre,children});
+ }).filter(a=>a.children.length);
+ if(!apartados.length)throw Error('El capítulo está vacío.');
+ const base={family:'09',revision,plantillaId:version.id};
+ const cap={...base,id:anteriores.find(x=>x.formularioPAU==='2')?.id||crypto.randomUUID(),codigo:'ESP-002',titulo:titulo2,posicionPlan:'2',formularioPAU:'2',children:[B('capitulo','pau2',{titulo:titulo2,children:apartados})]};
+ const planos=[...mapa].map(([k,n],i)=>({...base,id:anteriores.find(x=>x.formularioPAU==='2-planos'&&x.recursoPAU===k)?.id||crypto.randomUUID(),codigo:'ESP-002-'+n,titulo:v.recursos[k].titulo,posicionPlan:'P'+(i+1),formularioPAU:'2-planos',recursoPAU:k,children:[B('capitulo','plano-'+k,{titulo:v.recursos[k].titulo,children:[imagen(k,'plano-img-'+k,true)]})]}));
+ return [cap,...planos];
+}
+
 async function editarDos(ctx,version,regresar,modo){
  const {panel,centro,ruta}=ctx,d=version.datos;
  const ambito=[ruta,centro.id,centro.plan.id,'2',version.id];
@@ -482,6 +514,19 @@ async function editarDos(ctx,version,regresar,modo){
    validarFicha2(d,dato,centro,version);
    const real=await grabarBorrador(archivo,dato,rev);
    rev=real.rev;dirty=false;pintar();mensaje('Borrador del capítulo 2 y anexo de planos guardado y verificado en Dropbox · '+centro.nombre);estado.scrollIntoView({block:'nearest'});
+  }finally{busy=root.inert=false;}
+ }
+ async function enviar2(){
+  if(!confirm('¿Enviar el capítulo 2 y su anexo de planos a revisión técnica? Se conservarán el capítulo 1 y todos los elementos generales.'))return;
+  await guardar2();
+  busy=root.inert=true;mensaje('Incorporando el capítulo 2 y sus planos al plan de la instalación…');
+  try{
+   const actual=await registroActualPAU();
+   if(!actual.datos.aprobadas.some(x=>mismo(x,version)))throw Error('La plantilla ha cambiado. Vuelve a abrir el formulario.');
+   const doc=documentosDos(d,v,centro,version);
+   const conflicto=centro.plan.elementos.some(x=>!['2','2-planos'].includes(x.formularioPAU)&&(x.posicionPlan==='2'||doc.slice(1).some(y=>y.posicionPlan===x.posicionPlan)));
+   if(conflicto)throw Error('Ya existe contenido en las posiciones del capítulo 2 o de los planos. Revisa el plan antes de enviar.');
+   await ctx.enviar(doc);limpiar();
   }finally{busy=root.inert=false;}
  }
  function fig(p,k,mapa,hoja=false){
@@ -569,12 +614,13 @@ async function editarDos(ctx,version,regresar,modo){
   const f=bar(root);
   btn(f,'Volver a específicos',()=>{if(!dirty||confirm('¿Salir sin guardar?')){limpiar();regresar();}});
   for(const [k,n] of [['edit','Cumplimentar'],['vista','Vista previa del capítulo'],['anexo','PLANOS']])btn(f,n,()=>{modo=k;pintar();},modo===k?'sel2':'');
-  btn(f,'Guardar borrador',guardar2,'enviar106');
+  btn(f,'Guardar borrador',guardar2);
+  btn(f,'Enviar capítulo 2 y planos a revisión técnica',enviar2,'enviar106');
   if(modo==='edit'){
    const nav=add(root,'div','','nav2');
    d.apartados.forEach((a,i)=>btn(nav,'2.'+(i+1)+' · '+a.nombre,()=>{indice=i;pintar();},i===indice?'sel2':''));
    for(const b of d.apartados[indice].bloques)bloque(root,b,mapa,true);
-   btn(bar(root),'Guardar borrador',guardar2,'enviar106');importar();
+   btn(bar(root),'Guardar borrador',guardar2);importar();
   }else if(modo==='anexo'){
    add(root,'h3','Anexo de planos');
    if(!mapa.size)add(root,'p','Añade los planos desde el capítulo 2.');
