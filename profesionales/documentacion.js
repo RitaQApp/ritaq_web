@@ -1,5 +1,5 @@
 import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=75';
-import {autoproteccion} from './planes.js?v=72';
+import {autoproteccion} from './planes.js?v=106';
 import {maestro as catalogoHER} from '../herramientas/datos.js';
 import {editarEvaluacion} from '../herramientas/profesional.js';
 import {anexar} from '../herramientas/seleccion.js';
@@ -17,11 +17,25 @@ export async function documentacion(area,c,id,volver){
  let vinculados=new Set(),autHer=null;
  let original={elementos:[]},propuesta,datos={elementos:[]},rev, busy=false; const status=el('p');status.setAttribute('role','status');const body=el('div');const back=boton('VOLVER AL SISTEMA',volver);area.replaceChildren(el('h3','Información Documentada — '+c.nombre),back,status,body);
  async function task(fn){if(busy)return;busy=true;area.inert=true;status.textContent='';try{await fn();}catch(e){status.textContent=e.message;status.scrollIntoView?.({block:'nearest'});}finally{busy=false;area.inert=false;}}
- async function persistir(next){
+ async function persistir(next,centroEnviado=null){
    const registro={instalaciones:next.instalaciones};
-   const nueva=await guardar(propuestas(ruta),registro,propuesta.rev);
+   let nueva;
+   if(centroEnviado){
+     let fallo;
+     try{await guardar(propuestas(ruta),registro,propuesta.rev);}catch(e){fallo=e;}
+     const real=await leer(propuestas(ruta));
+     if(!real.rev||JSON.stringify(real.datos)!==JSON.stringify(registro)){
+       throw Error('La propuesta no coincide con la versión de Dropbox. Tu borrador está guardado. Vuelve a abrir la instalación. '+(fallo?.message||''));
+     }
+     nueva=real.rev;
+   }else nueva=await guardar(propuestas(ruta),registro,propuesta.rev);
    propuesta={datos:registro,rev:nueva};
    datos={...original,instalaciones:registro.instalaciones};
+   if(centroEnviado){
+     status.textContent='✓ Capítulo 1 de '+centroEnviado.nombre+' enviado a revisión técnica y verificado en Dropbox. Usuarios conserva la última versión aprobada.';
+     status.scrollIntoView({block:'center'});
+     return;
+   }
    try{
      const r=await sincronizar(ruta,id);
      const pendientes=r.lista.map(a=>{
@@ -40,7 +54,7 @@ export async function documentacion(area,c,id,volver){
    original=nuevoRegistro;datos={...datos,elementos};status.textContent='Grabado en Dropbox.';
  }
  function render(focus){body.replaceChildren();familias.forEach((name,i)=>{const family=String(i+1).padStart(2,'0');if(family==='09'){
-    body.append(autoproteccion({autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver:()=>render('09'),abierto:focus==='09'}));
+    body.append(autoproteccion({cliente:c,ruta,autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver:()=>render('09'),abierto:focus==='09'}));
     return;
   }
   const items=datos.elementos.filter(x=>x.family===family);const d=el('details');d.open=focus===family;const s=el('summary',name+' — '+items.length+' elementos');s.style.cssText='padding:14px;background:#008b954d;border:1px solid #008b95;border-radius:6px;cursor:pointer';d.style.margin='8px 0';d.append(s,boton('INCORPORAR ELEMENTO',()=>task(()=>catalogo(family))),boton('CREAR ELEMENTO PROPIO',()=>editor(nuevo(family),false)));for(const item of items){const row=el('div');row.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid #008b9540;padding:5px';const label=el('span',[item.codigo,item.titulo].filter(Boolean).join(' — '));label.style.flex='1';const del=boton('RETIRAR',()=>{if(confirm('¿Retirar este elemento del cliente?'))task(async()=>{await save(datos.elementos.filter(x=>x.id!==item.id));render(family);});});del.style.color='#b00020';row.append(label,boton('MOSTRAR',()=>preview(item,()=>render(family))),boton('EDITAR',()=>editor(structuredClone(item),true)),del);
