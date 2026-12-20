@@ -1,7 +1,7 @@
-import {emitirFirmado,conLimite} from '../conformidad66/emision.js?v=92';
+import {emitirFirmado,conLimite} from '../conformidad66/emision.js?v=119';
 import {vigentes} from '../conformidad66/datos.js?v=75';
 import {ordenPlan} from './estado-plan.js?v=60';
-import {imprimir} from './impresion.js?v=75';
+import {imprimir} from './impresion.js?v=119';
 import {lector,visorPlan,tituloPublico} from './lectura.js?v=73';
 import {elegir,seleccion} from '../herramientas/seleccion.js';
 import {leer,claveConsultora,el,boton} from '../profesionales/datos.js?v=16';
@@ -17,7 +17,7 @@ const estadoPlan=async centro=>centro.conformidad.parcial?'Revisión aprobada co
 async function emitir(centro,elegidos){
  const nombre=String(centro?.nombreDireccion||'').trim();
  const direccion=nombre&&confirm('¿Incluir el recuadro de firma de Dirección de '+centro.nombre+'?\n'+nombre+'\n\nAceptar incluye las dos cajas. Cancelar deja solo la del técnico.')?nombre:'';
- const firmas={tecnico:centro?.conformidad?.tecnico,direccion};
+ const firmas={tecnico:centro?.conformidad?.tecnico,direccion,autor:co.nombre,incluirLicencia:elegidos.every(o=>!o.doc||!([o.doc.tipoDocumento,o.doc.tipo,o.doc.clase].some(v=>/^(registro|informe|resultado)$/i.test(String(v||'').trim()))||/^(?:registro\b|informe\s+(?:de|del)\s+(?:simulacro|auditor[ií]a|incidencia|evaluaci[oó]n\s+de\s+proveedores)|evaluaci[oó]n\s+de\s+proveedores\b)/i.test(String(tituloPublico(o.doc)||'').trim())))};
  const w=window.open('','_blank');if(!w){alert('Permite ventanas emergentes para generar el PDF.');return;}
  w.document.body.textContent='Preparando el documento…';
  if(centro){
