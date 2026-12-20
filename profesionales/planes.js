@@ -36,7 +36,7 @@ function marca(p,texto){
  l.className='linea';l.append(check,crece(el('span',texto)));p.append(l);return check;
 }
 function accion(t,fn,clase='principal'){const b=boton(t,fn);b.className=clase;return b;}
-export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver,abierto}){
+export function autoproteccion({cliente,ruta,autHer,datos,id,seleccion,persistir,task,permitido,editor,preview,body,volver,abierto}){
  const centros=datos.instalaciones??[];
  const d=el('details'),panel=el('div');d.open=abierto;d.className='pau58';
  d.append(el('summary',sistema+' · Planes por instalación'),el('style',estilo),panel);
@@ -45,10 +45,12 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
  }
  const centro=centros.find(x=>x.id===seleccion.id);
  const docs=centro?.plan.elementos||[];
+ const generales=docs.filter(x=>x.formularioPAU!=='1');
  const guardado=(texto,fn)=>accion(texto,()=>task(fn));
  async function actualizar(c){
    const instalaciones=centros.some(x=>x.id===c.id)?centros.map(x=>x.id===c.id?c:x):[...centros,c];
    await persistir({...datos,instalaciones});
+   if(seleccion.id!==c.id)seleccion.pau='';
    seleccion.id=c.id;volver();
  }
  const guardar=elementos=>actualizar({...centro,plan:{...centro.plan,elementos}});
@@ -70,13 +72,37 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
      await actualizar(x);
    }),boton('Cancelar',volver)));
  }
- const sel=selector('Selecciona una instalación',centros.map(x=>[x.id,nombre(x)]),seleccion.id,v=>{seleccion.id=v;volver();});
+ const sel=selector('Selecciona una instalación',centros.map(x=>[x.id,nombre(x)]),seleccion.id,v=>{seleccion.id=v;seleccion.pau='';volver();});
  const barra=linea(crece(sel),boton('+ Nueva instalación',()=>ficha()));
  panel.append(barra,el('small','Área de propuestas. Usuarios solo verá la última revisión aprobada por el técnico de prevención.'));
  if(!centro){panel.append(el('p',centros.length?'Elige la instalación cuyo plan quieres preparar.':'Da de alta la primera instalación para preparar su plan.'));return d;}
  barra.append(boton('Editar instalación',()=>ficha(centro)));
+ const alPlan=()=>{seleccion.pau='';volver();};
+ if(seleccion.pau!=='generales'){
+   const grid=el('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin:16px 0';
+   function acceso(t,detalle,fn){
+    const b=boton(t,fn);
+    b.style.cssText='min-height:110px;padding:12px;background:#cc00002b;border-color:#bf2828;color:#9d1010;font-size:20px;white-space:normal';
+    const nota=el('small',detalle);nota.style.fontSize='15px';b.append(nota);grid.append(b);
+   }
+   acceso('Elementos generales',generales.length+' elementos · Seleccionar y asignar',()=>{seleccion.pau='generales';volver();});
+   acceso('Elementos específicos','Cumplimentar formularios',()=>task(async()=>{
+    const aviso=el('p','Consultando la estructura y el borrador de '+centro.nombre+'…');aviso.setAttribute('role','status');panel.append(aviso);
+    try{
+     const {especificos}=await import('./especificos.js?v=106');
+     await especificos({panel,centro,cliente,ruta,volver:alPlan,enviar:async doc=>{
+       const elementos=[...generales,doc];
+       const instalaciones=centros.map(x=>x.id===centro.id?{...x,plan:{...x.plan,elementos}}:x);
+       await persistir({...datos,instalaciones},centro);
+       alPlan();
+     }});
+    }catch(e){aviso.textContent='No se pudo abrir el formulario. '+e.message;aviso.style.color='#a41425';}
+   }));
+   panel.append(grid);return d;
+ }
+ panel.append(boton('Volver al plan',alPlan));
  const antiguos=datos.elementos.filter(x=>x.family==='09');
- const menu=linea(crece(el('strong','Plan de Autoprotección · '+docs.length+' elementos')),
+ const menu=linea(crece(el('strong','Elementos generales · '+generales.length+' elementos')),
    accion('Asignar elementos',()=>task(catalogo)),boton('Crear elemento propio',()=>editar(nuevo('09'),false)));
  if(antiguos.length)menu.append(boton('Copiar del cliente',()=>escoger(antiguos,true,[])));
  panel.append(menu);
@@ -209,7 +235,7 @@ export function autoproteccion({autHer,datos,id,seleccion,persistir,task,permiti
    })));
 
  }
- for(const x of [...docs].sort(orden)){
+ for(const x of [...generales].sort(orden)){
    const t=crece(el('div'));t.append(el('strong',titulo(x)));
    const row=linea(t,boton('Mostrar',()=>preview(x,volver)),boton('Editar',()=>editar(x,true)));
    if(vinculada(x)){
