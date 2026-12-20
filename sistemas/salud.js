@@ -5,8 +5,25 @@ export function iniciarSalud(){
  id('modulosSistemas').insertAdjacentHTML('beforeend', `
  <section hidden id="menuSalud">
    <h2>Salud Laboral y Emergencias</h2>
-   <div class="tilesSalud"><button type="button" id="abrirPAU">Autoprotección</button></div>
+   <div class="tilesSalud">
+     <button type="button" id="abrirPAU">Autoprotección</button>
+     <button type="button" data-apartado>Simulacros de Evacuación</button>
+     <button type="button" data-apartado>Resúmenes de Simulacros</button>
+     <button type="button" data-apartado>Formación del Personal</button>
+     <button type="button" data-apartado>Circulares</button>
+     <button type="button" id="incidenciasSalud">Incidencias</button>
+   </div>
    <button id="volverSalud" type="button">Volver</button>
+ </section>
+ <section hidden id="apartadoSalud">
+   <h2 tabindex="-1" id="tituloApartadoSalud"></h2>
+   <p>Este apartado todavía no tiene contenido.</p>
+   <button id="volverApartadoSalud" type="button">Volver</button>
+ </section>
+ <section hidden id="menuIncidencias">
+   <h2 tabindex="-1" id="tituloIncidencias">Incidencias y Evaluación del Desempeño</h2>
+   <p>Este apartado común todavía no tiene contenido.</p>
+   <button id="volverIncidencias" type="button">Volver</button>
  </section>
  <section hidden id="menuPAU">
    <h2 tabindex="-1" id="tituloPAU">Autoprotección</h2>
@@ -14,8 +31,12 @@ export function iniciarSalud(){
    <button id="volverPAU" type="button">Volver</button>
  </section>
  <style>
- #abrirPAU{width:min(100%,400px);height:115px;margin:0;font-size:21px;color:#b50000;background:rgba(204,0,0,.30);border:1px solid #cc0000;cursor:pointer}
- #abrirPAU:hover,#abrirPAU:focus-visible{background:rgba(204,0,0,.38)}
+ .tilesSalud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .tilesSalud button{width:100%;min-height:115px;height:auto;padding:10px;overflow-wrap:anywhere;margin:0;font-size:21px;color:#b50000;background:rgba(204,0,0,.30);border:1px solid #cc0000;cursor:pointer}
+ .tilesSalud button:hover,.tilesSalud button:focus-visible{background:rgba(204,0,0,.38)}
+ #incidenciasSalud{color:var(--azul);border-color:var(--azul);background:rgba(0,32,96,.30)}
+ #incidenciasSalud:hover,#incidenciasSalud:focus-visible{background:rgba(0,32,96,.38)}
+ @media(max-width:540px){.tilesSalud{grid-template-columns:1fr}.tilesSalud button{min-height:75px;font-size:19px}}
  #menuPAU .contenidoDoc{min-width:0;overflow-x:auto;text-align:left}
  #menuPAU .rd-bar,#menuPAU .rd-tabs{flex-wrap:wrap}
  #menuPAU .rd-bar button,#menuPAU .rd-tabs button{height:auto;min-height:42px;white-space:normal}
@@ -35,6 +56,32 @@ export function iniciarSalud(){
      id(target).focus();
    };
  }
+ function abrirApartado(origen,boton,seccion,titulo,volver){
+   origen.hidden=true;
+   seccion.hidden=false;
+   titulo.focus();
+   volver.onclick=()=>{
+     seccion.hidden=true;
+     origen.hidden=false;
+     boton.focus();
+   };
+ }
+ const salud=id('menuSalud');
+ for(const boton of salud.querySelectorAll('[data-apartado]')){
+   boton.onclick=()=>{
+     id('tituloApartadoSalud').textContent=boton.textContent;
+     abrirApartado(salud,boton,id('apartadoSalud'),id('tituloApartadoSalud'),id('volverApartadoSalud'));
+   };
+ }
+ const sistemas=id('menuSistemas');
+ const comun=[...sistemas.querySelectorAll('.sistemasComunes button')].find(b=>b.textContent.includes('Incidencias'));
+ function conectarIncidencias(origen,boton){
+   boton.removeAttribute('aria-disabled');
+   boton.style.cursor='pointer';
+   boton.onclick=()=>abrirApartado(origen,boton,id('menuIncidencias'),id('tituloIncidencias'),id('volverIncidencias'));
+ }
+ if(comun)conectarIncidencias(sistemas,comun);
+ conectarIncidencias(salud,id('incidenciasSalud'));
  let mounted=false;
  link('abrirSalud','menuSistemas','menuSalud','abrirPAU');
  link('volverSalud','menuSalud','menuSistemas','abrirSalud');
