@@ -2,7 +2,7 @@ import {panelTipos} from './tipos.js?v=75';
 import {conLimite} from './emision.js?v=75';
 import {el,boton,maestro} from '../profesionales/datos.js?v=16';
 import {consultoras} from '../profesionales/identificacion.js?v=13';
-import {tecnico,rutaCliente,opcional,catalogo,sincronizar,aprobar,identidad} from './datos.js?v=75';
+import {tecnico,rutaCliente,opcional,catalogo,sincronizar,aprobar,identidad} from './datos.js?v=100';
 import {lector} from '../usuarios/lectura.js?v=73';
 
 const host=document.getElementById('revisiones64');
@@ -133,14 +133,16 @@ if(host&&tecnico()){
      const aviso=el('p',comun?'Solo se firma la selección mostrada. Los demás contenidos pendientes quedan sin aprobar.':'Solo se firman las aportaciones mostradas para esta instalación.');
      const ok=boton(comun?'Firmar '+(a.cambios[0].riesgo?'riesgos de ':'')+a.cambios[0].doc.codigo:'OK · Firmar aportaciones',async()=>{
        if(trabajando||!tecnico()||!lista.contains(nuevo)||!confirm('¿Confirmas la revisión de '+a.nombre+'?'))return;
-       trabajando=true;lista.inert=true;aviso.textContent='Guardando la conformidad…';
+       const protegerSalida=e=>{e.preventDefault();e.returnValue='';};
+       window.addEventListener('beforeunload',protegerSalida);
+       trabajando=true;lista.inert=true;aviso.textContent='Firma en curso. Mantén abierta la página hasta que se confirme el guardado en Dropbox.';
        try{
          acuse.textContent='';
          await aprobar(a,ident);revisando=false;lista.replaceChildren();acuse.scrollIntoView?.({block:'center'});
          acuse.textContent='Guardado enviado. Comprobando la firma en Dropbox…';
        }catch(e){aviso.textContent=e.message;acuse.textContent='No se ha podido confirmar la firma. '+e.message;}
-       finally{trabajando=false;lista.inert=false;}
-       if(!revisando)await buscar(true,a);
+       finally{trabajando=false;lista.inert=false;if(revisando)window.removeEventListener('beforeunload',protegerSalida);}
+       if(!revisando)try{await buscar(true,a);}finally{window.removeEventListener('beforeunload',protegerSalida);}
      });
      lista.append(aviso,ok);
    }catch(e){lista.append(el('p','No se puede aprobar. '+e.message));}
@@ -168,10 +170,10 @@ if(host&&tecnico()){
      estado.textContent='Comprobando contenido común…';
      const g=await acotar(catalogo(),25000,'Contenido común');
      const fechas=[...g.comunes.values()].sort();
-     resumen.textContent=(g.cambios.length?'Gatera · '+g.cambios.length+' contenidos sin conformidad':fechas.length?'Gatera · Contenido común firmado':'Gatera · Sin contenido para revisar')+
+     resumen.textContent=(g.cambios.length?'Gatera · '+g.cambios.length+(g.cambios.length===1?' contenido sin conformidad':' contenidos sin conformidad'):fechas.length?'Gatera · Contenido común firmado':'Gatera · Sin contenido para revisar')+
        (fechas.length?' · Última firma verificada en Dropbox el '+fecha(fechas.at(-1)):'');
      if(firmado?.ambito==='Gatera'){
-       acuse.textContent=firmado.cambios.every(i=>g.comunes.has('Gatera:'+i.clave))?'Firma del contenido común verificada en Dropbox.':'No se han podido verificar todos los contenidos firmados. Actualiza los avisos antes de repetir la firma.';
+       acuse.textContent=firmado.cambios.every(i=>g.comunes.has('Gatera:'+i.clave))?'Firma verificada en Dropbox. Actualizando las instalaciones. Mantén abierta esta página.':'No se han podido verificar todos los contenidos firmados. Actualiza los avisos antes de repetir la firma.';
      }
      if(g.cambios.length)avisos.push(g);
      estado.textContent='Consultando consultoras…';
@@ -215,6 +217,9 @@ if(host&&tecnico()){
        fila.append(el('strong',a.nombre),el('p','Elementos nuevos o modificados · '+(a.cambios.length-n)+' / Riesgos · '+n));
        if(a.espera===true)fila.append(el('p','También hay contenido común pendiente de firma.'));
        opcionesRevision(fila,a);lista.append(fila);
+     }
+     if(firmado?.ambito==='Gatera'&&firmado.cambios.every(i=>g.comunes.has('Gatera:'+i.clave))){
+       acuse.textContent='Firma verificada en Dropbox. '+(fallos.length?'Hay instalaciones sin comprobar. Pulsa Actualizar avisos.':avisos.length?'Revisión terminada. Consulta los avisos pendientes.':'Instalaciones comprobadas. Ya puedes salir.');
      }
      if(firmado)acuse.scrollIntoView?.({block:'center'});
      if(firmado&&firmado.ambito!=='Gatera')try{
