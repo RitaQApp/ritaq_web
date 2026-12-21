@@ -73,7 +73,8 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
  const nombre=lineas(c.nombre,410,11),direccion=lineas(sede,410,11);
  const top=774-13*(nombre.length+direccion.length);
  if(top<650)throw Error('Identificación demasiado larga para el encabezado.');
- const cab=logo+txt('PLAN DE AUTOPROTECCIÓN',X,804,16,teal)+[...nombre,...direccion].map((s,i)=>txt(s,X,787-i*13,11)).join('')+rect(X,top+8,W,.4,teal);
+ const historial122=x.conformidad.cambiosPAU||[],rev122=String(historial122.length).padStart(2,'0');
+ const cab=txt('Rev. '+rev122,410,804,10,teal)+logo+txt('PLAN DE AUTOPROTECCIÓN',X,804,16,teal)+[...nombre,...direccion].map((s,i)=>txt(s,X,787-i*13,11)).join('')+rect(X,top+8,W,.4,teal);
  const parcial=x.conformidad.parcial||docs.length!==x.plan.elementos.length;
  const cuerpo=[''],indice=[];let y=top;
  const poner=s=>{cuerpo[cuerpo.length-1]+=s;};
@@ -83,9 +84,9 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
   }y-=5;}
  function titulo(t,n){
   const num=n.siguiente?n.siguiente():n.subnivel?n.subnivel():n.pref+(++n.i),s=rotulo(num,t),z=n.pref?13:15;
-  const ls=lineas(s,W,z);espacio(ls.length*18+34);y-=6;indice.push({s,p:cuerpo.length});
+  const ls=lineas(s,W,z);espacio(ls.length*18+34);y-=6;if((n.nivel||0)<2)indice.push({s,p:cuerpo.length,sub:!!n.nivel});
   ls.forEach((l,i)=>{espacio(18);y-=18;poner(justificado(l,X,y,z,W,i===ls.length-1,teal));});
-  y-=5;return {i:0,pref:num?num+'.':'',subnivel:n.siguiente};
+  y-=5;return {nivel:(n.nivel||0)+1,i:0,pref:num?num+'.':'',subnivel:n.siguiente};
  }
  function tabla(filas,riesgos=false){
   if(!filas?.length)return;
@@ -157,7 +158,7 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
  }
  if(parcial)aviso('EXTRACTO PARCIAL DEL PLAN DE AUTOPROTECCIÓN. Recoge solo parte del contenido de esta instalación y no sustituye al plan completo.',red,'1 .95 .95');
  aviso('COPIA NO CONTROLADA. Este documento corresponde a la revisión indicada. Una copia descargada no se actualiza al cambiar los datos. Esta indicación no implica que sea un borrador ni que carezca de validez. Consulta en RitaQ la versión vigente.',ini,'.95 .98 1');
- aviso('Versión preparada el '+fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+x.conformidad.id.slice(0,16)+' · '+(estado==='firmado'?'La firma se comprueba en el lector de PDF.':estado==='pendiente'?'Documento pendiente de firma electrónica.':'No se ha podido completar la firma electrónica.'),teal,'.94 .98 .98');
+ aviso('Versión preparada el '+fecha.slice(0,10).split('-').reverse().join('/')+' · Revisión '+rev122+' · '+(estado==='firmado'?'La firma se comprueba en el lector de PDF.':estado==='pendiente'?'Documento pendiente de firma electrónica.':'No se ha podido completar la firma electrónica.'),teal,'.94 .98 .98');
  function lateral(cargo,persona,y){
   portada+=rect(21,y,34,302,red)+txt(cargo,34,y+8,9,red,true)+txt(persona,47,y+8,Math.min(10,Math.floor(2840/Math.max(1,ancho(persona,10)))),red,true);
  }
@@ -176,40 +177,60 @@ export async function plan(c,x,docs,dir,fecha,imagen,estado='pendiente',arte=nul
   const momento=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(fecha));
   const parte=k=>momento.find(p=>p.type===k).value;
   const hora=parte('day')+'/'+parte('month')+'/'+parte('year')+' · '+parte('hour')+':'+parte('minute')+' h';
-  const alto=arte?(dir?302:410):(dir?398:494),base=816-alto;
+  const alto=arte?250:410,base=816-alto;
   const sello=(s,x,z)=>{z=Math.min(z,(alto-20)*10/ancho(s,10));return txt(s,x,base+(alto-ancho(s,z))/2,z,red,true)};
   portada+=rect(21,base,34,alto,red)
    +sello('FIRMADO ELECTRÓNICAMENTE · '+tecnico,34,10.5)
    +sello('Técnico de Prevención · '+hora+' · Certificado emitido por la FNMT',47,10);
-  if(arte&&!dir){
+  if(arte){
    const codigo=await foto(arte.codigo),firma=await foto(arte.firma);
-   const cw=26,ch=cw*codigo.h/codigo.w,cy=base-76-ch;
+   const cw=43,ch=307,cy=base-80-ch;
    const fw=Math.min(58,72*firma.w/firma.h),fh=fw*firma.h/firma.w;
    portada+=draw(codigo,38-cw/2,cy,cw,ch)+draw(firma,38-fw/2,base-73,fw,fh);
   }
  }else{
   lateral(({firmado:'FIRMADO ELECTRÓNICAMENTE',pendiente:'PENDIENTE DE FIRMA',error:'ERROR DE FIRMA'})[estado]+' · TÉCNICO DE PREVENCIÓN',tecnico,514);
  }
- if(dir)lateral('ESPACIO PARA FIRMA · DIRECCIÓN',dir,estado==='firmado'&&esALS?(arte?199:103):110);
- const portadas=[portada+txt('Índice',X,pos-22,16,teal)];pos-=34;
+ 
+ const portadas=[portada],negro122='0 0 0',oscuro122='0 .33 .35';
+ const add122=v=>{portadas[portadas.length-1]+=v;};
+ const salto122=()=>{portadas.push('');pos=top;};
+ const negrita122=(s,left,y,z)=>'q '+oscuro122+' RG .31 w '+txt(s,left,y,z,oscuro122).replace('BT ','BT 2 Tr ').replace(' ET',' 0 Tr ET')+' Q\n';
+ function caja122(h){
+  add122(rect(X,pos-h,W,h,negro122));
+  for(const a of [X+62,X+W-85])add122('q 0 0 0 RG .6 w '+a+' '+num(pos)+' m '+a+' '+num(pos-h)+' l S Q\n');
+ }
+ function cierre122(){
+  caja122(17);add122(negrita122('VERSIÓN',X+8,pos-12,9)+negrita122('MODIFICACIÓN',X+70,pos-12,9)+negrita122('FECHA',X+W-77,pos-12,9));pos-=17;
+  const t='CONTROL DE CAMBIOS';add122(rect(X,pos-20,W,20,negro122)+negrita122(t,X+(W-ancho(t,10.5))/2,pos-14,10.5));pos-=20;
+ }
+ const filas122=[{fecha:x.conformidad.inicioPAU||x.conformidad.fecha,motivo:'Actualización al Acuerdo del Consejo de Ministros de 6 de octubre de 2026, por el que se aprueba la Directriz Básica de Planificación de Protección Civil de autoprotección, publicado mediante la Orden INT/1068/2026, de 7 de octubre.'},...historial122];
+ for(let k=filas122.length-1;k>=0;k--){
+  const f=filas122[k],ls=lineas(f.motivo,W-163,9),h=ls.length*10.5+4;
+  if(pos-h<94){if(k<filas122.length-1)cierre122();salto122();}
+  caja122(h);add122(txt(String(k).padStart(2,'0'),X+8,pos-10,9,negro122)+txt(String(f.fecha||'').slice(0,10).split('-').reverse().join('/'),X+W-77,pos-10,9,negro122));
+  ls.forEach((v,i)=>add122(txt(v,X+70,pos-10-10.5*i,9,negro122)));pos-=h;
+ }
+ cierre122();if(pos<113)salto122();add122(txt('Índice',X,pos-22,16,teal));pos-=34;
  if(!indice.length)indice.push({s:'Contenido seleccionado',p:1});
  const filas=[];
- for(const {s,p} of indice){
-  const ls=lineas(s,W-32,10);
+ for(const {s,p,sub} of indice){
+  const margen122=sub?12:0;
+  const ls=lineas(s,W-32-margen122,10);
   ls.forEach((l,i)=>{
    if(pos<69){portadas.push(txt('Índice',X,top-16,15,teal));pos=top-29;}
-   pos-=11;filas.push({hoja:portadas.length-1,l,pos,p:i===ls.length-1?p:0});
+   pos-=11;filas.push({hoja:portadas.length-1,l,pos,margen122,p:i===ls.length-1?p:0});
   });
  }
  for(const r of filas){
-  const {hoja,l,pos,p}=r;
+  const {hoja,l,pos,p,margen122}=r;
   if(!p&&l.includes(' ')){
-   const a=l.split(' '),extra=(W-32-ancho(l,10))/(a.length-1);let left=X;
+   const a=l.split(' '),extra=(W-32-margen122-ancho(l,10))/(a.length-1);let left=X+margen122;
    for(const w of a){portadas[hoja]+=txt(w,left,pos,10);left+=ancho(w+' ',10)+extra;}
   }else{
-   portadas[hoja]+=txt(l,X,pos,10);
+   portadas[hoja]+=txt(l,X+margen122,pos,10,margen122?ini:teal);
    if(p){const label=String(p+portadas.length);portadas[hoja]+=txt(label,X+W-ancho(label,10),pos,10);
-    portadas[hoja]+='q .55 .7 .73 RG .3 w [1 2] 0 d '+num(X+ancho(l,10)+4)+' '+pos+' m 533 '+pos+' l S Q\n';}
+    portadas[hoja]+='q .55 .7 .73 RG .3 w [1 2] 0 d '+num(X+margen122+ancho(l,10)+4)+' '+pos+' m 533 '+pos+' l S Q\n';}
   }
  }
  const paginas=[...portadas,...cuerpo],ids=[];
