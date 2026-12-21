@@ -9,7 +9,7 @@ function unir(...xs){
 }
 const num=n=>String(Math.round(n*100)/100);
 const ref=i=>i+' 0 R',h4=n=>n.toString(16).padStart(4,'0');
-const corregir=s=>String(s??'').normalize('NFC').replace(/[\u200b\ufeff]/g,'').replace(/[▪●]/g,'•').replace(/[–—−‑‐]/g,'-').replace(/\s/g,' ').replace(/\u00ad/g,'').replace(/ﬁ/g,'fi').replace(/ﬂ/g,'fl');
+const corregir=s=>String(s??'').normalize('NFC').replace(/[₀-₉]/g,c=>String(c.charCodeAt(0)-0x2080)).replace(/[\u200b\ufeff]/g,'').replace(/[▪●]/g,'•').replace(/[–—−‑‐]/g,'-').replace(/\s/g,' ').replace(/\u00ad/g,'').replace(/ﬁ/g,'fi').replace(/ﬂ/g,'fl');
 function glifo(c){if(!tipos[c])throw Error('Carácter no disponible en tecnico.ttf · '+c+' (U+'+h4(c.codePointAt(0))+')');return tipos[c];}
 const ancho=(s,z)=>[...corregir(s)].reduce((a,c)=>a+glifo(c)[1],0)*z/1000;
 const cod=s=>[...corregir(s)].map(c=>h4(glifo(c)[0])).join('');
