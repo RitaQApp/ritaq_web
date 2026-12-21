@@ -144,12 +144,29 @@ async function archivoCliente(ruta,b){
 }
 export async function vigentes(ruta){
  const b=await base(),a=await archivoCliente(ruta,b),result=[];
- for(const {instalacion:x,parcial} of a.datos.registros){
+ for(const {instalacion:x,parcial,inicioPAU,cambiosPAU} of a.datos.registros){
    const r=await analizar(ruta,x,b,a.locales);
    if(!r.fecha||r.cambios.length)throw Error('Hay contenido sin conformidad verificable.');
-   result.push({...x,conformidad:{fecha:r.fecha,id:await hash([ruta,x,parcial]),parcial,tecnico:b.ident.nombre,certificado:b.ident.certificado}});
+   result.push({...x,conformidad:{inicioPAU,cambiosPAU,fecha:r.fecha,id:await hash([ruta,x,parcial]),parcial,tecnico:b.ident.nombre,certificado:b.ident.certificado}});
  }
  return result;
+}
+async function anotarPAU(previo,x,fecha,b,a,ruta){
+ if(!previo||previo.instalacion.plan.id!==x.plan.id)return {inicioPAU:fecha,cambiosPAU:[]};
+ const antes=previo.instalacion,cambiosPAU=previo.cambiosPAU||[];
+ const inicioPAU=previo.inicioPAU||(await analizar(ruta,antes,b,a.locales)).fecha||fecha;
+ const antesPorId=new Map(antes.plan.elementos.map(d=>[d.id,d])),nombres=new Set();
+ const titulo=d=>String(d.titulo||d.children?.find(v=>v.tipo==='capitulo')?.titulo||d.codigo||'Datos de la instalación').replace(/^AUT-\d+\s*[.·:-]*\s*/i,'').slice(0,100);
+ for(const d of x.plan.elementos){
+  const ant=antesPorId.get(d.id);antesPorId.delete(d.id);
+  if(!ant||await hash(ant)!==await hash(d))nombres.add(titulo(d));
+ }
+ for(const d of antesPorId.values())nombres.add(titulo(d));
+ const sede=t=>[t.codigo,t.nombre,t.direccion];
+ if(await hash(sede(antes))!==await hash(sede(x)))nombres.add('Identificación de la instalación');
+ if(!nombres.size)return {inicioPAU,cambiosPAU};
+ const lista=[...nombres],motivo='Actualización de '+lista.slice(0,3).join(', ')+(lista.length>3?' y otros '+(lista.length-3)+' apartados':'')+'.';
+ return {inicioPAU,cambiosPAU:[...cambiosPAU,{fecha:new Date().toISOString(),motivo}]};
 }
 export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
  b=b||await base();
@@ -170,7 +187,7 @@ export async function sincronizar(ruta,co,b=null,signal=null,lecturas=null){
      if(lecturas)lecturas.catalogo??=Promise.all([indice(),maestro()]);
      const informe=await comprobarPlan(x,co,lecturas?.catalogo);
      if(informe.startsWith('No se ha podido'))throw Error(informe);
-     registros.push({instalacion:x,parcial:!!informe});
+     registros.push({instalacion:x,parcial:!!informe,...await anotarPAU(previo,x,r.fecha,b,a,ruta)});
    }
  }
  if(await hash(registros)!==await hash(a.datos.registros)){
