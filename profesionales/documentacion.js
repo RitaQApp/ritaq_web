@@ -1,4 +1,4 @@
-import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=75';
+import {propuestas,opcional,sincronizar} from '../conformidad66/datos.js?v=122';
 import {autoproteccion} from './planes.js?v=106';
 import {maestro as catalogoHER} from '../herramientas/datos.js';
 import {editarEvaluacion} from '../herramientas/profesional.js';
@@ -49,7 +49,15 @@ export async function documentacion(area,c,id,volver){
    status.scrollIntoView({block:'center'});
  }
  async function save(elementos){
-   const nuevoRegistro={...original,elementos};
+   const cambiosPDF={...original.cambiosPDF};
+   const fecha=new Date().toISOString();
+   for(const e of elementos){
+    if(!e.id)continue;
+    const previo=original.elementos.find(t=>t.id===e.id);
+    const anteriores=cambiosPDF[e.id]||[{fecha:previo?.fechaAprobacion||previo?.fecha||(!previo?fecha:''),motivo:'Edición inicial'}];
+    cambiosPDF[e.id]=previo&&JSON.stringify(previo)!==JSON.stringify(e)?[...anteriores,{fecha,motivo:'Actualización del contenido'}]:anteriores;
+   }
+   const nuevoRegistro={...original,elementos,cambiosPDF};
    rev=await guardar(ruta,nuevoRegistro,rev);
    original=nuevoRegistro;datos={...datos,elementos};status.textContent='Grabado en Dropbox.';
  }
