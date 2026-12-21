@@ -43,13 +43,13 @@ async function obtenerLogo(c){
  const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(i,0,0,cv.width,cv.height);
  return {jpg:cv.toDataURL('image/jpeg',.95).split(',')[1],w:cv.width,h:cv.height}
 }
-export async function simulacros(panel,modo,co,c,volver){
+export async function simulacros(panel,modo,co,c,volver,destino=null){
  const g=modo==='gatera',u=modo==='usuarios',pro=modo==='profesionales';
  if(!g&&!u&&!pro||g&&!window.usuarioActivo?.()?.administrador)throw Error('Acceso no disponible');
  const root=el('section');root.className='rqsim';root.style.setProperty('--sim',g?'#007780':pro?'#7030a0':'#002060');
  panel.replaceChildren(root);poner(root,'style',estilo);
  const head=fila(root);poner(head,'h3','Simulacros');const nav=poner(root,'nav'),main=poner(root,'div'),msg=poner(root,'p');msg.setAttribute('role','status');
- let url='',dirty=false,ocupado=false,tab=0,modeloReg,mod,ag,inf,pub,inst=[],client=c,coId=co?.id,paths,centro='';
+ let url='',dirty=false,ocupado=false,tab=destino?1:0,modeloReg,mod,ag,inf,pub,inst=[],client=c,coId=co?.id,paths,centro='';
  const limpiar=()=>{if(url)URL.revokeObjectURL(url);url='';dirty=false;msg.textContent=''};
  const salir=()=>!dirty||confirm('¿Salir sin guardar los cambios?');
  async function run(fn){
@@ -223,10 +223,11 @@ export async function simulacros(panel,modo,co,c,volver){
     if(!env.length)poner(list,'p','Sin informes pendientes.');
     for(const r of env){
      const card=poner(list,'article');poner(card,'strong',fechaES(r.fecha)+' · '+r.nombre);
-     btn(card,'Revisar informe',()=>{
-      vista(r,card);const opciones=fila(card);
+     const revisar=()=>{
+      root.querySelectorAll('.accionesInforme').forEach(n=>n.remove());
+      vista(r,card);const opciones=fila(card);opciones.classList.add('accionesInforme');
       btn(opciones,'Devolver a Profesionales',async()=>{await grabar(paths[1],inf,inf.datos.map(i=>i.id===r.id?{...i,estado:'borrador'}:i));await ver()});
-      if(tecnico())btn(opciones,'Aprobar informe',async()=>{
+      if(tecnico()){const aprobar=async()=>{
        const ident=await identidad();if(!ident?.publica||Date.now()>ident.fin)throw Error('Comprueba el certificado del técnico.');
        const declaracion={accion:tituloAccion,fecha:new Date().toISOString(),ruta:paths[2],centro:r.centro,evento:r.evento,revision:r.id,huella:await huella(r)};
        root.inert=false;let secreto;try{({secreto}=await pedir())}finally{root.inert=true}
@@ -235,9 +236,20 @@ export async function simulacros(panel,modo,co,c,volver){
        const registro={informe:r,declaracion,certificado:ident.certificado,firma:{tipo:'RitaQ-ALS-1',valor}};
        await grabar(paths[2],pub,[...pub.datos.filter(i=>i.informe.evento!==r.evento),registro]);
        await ver();return 'Conformidad registrada. Informe disponible en Usuarios.'
-      },true)
-     })
+      };
+      btn(opciones,'Aprobar informe',aprobar,true);
+      const arriba=fila(card);arriba.classList.add('accionesInforme');
+      card.insertBefore(arriba,card.querySelector('.pdfSim'));
+      btn(arriba,'Aprobar informe',aprobar,true);
+      }
+      card.scrollIntoView({block:'start'});
+     };
+     btn(card,'Revisar informe',revisar);
+     const enlace=poner(card,'a','Enlace directo');enlace.style.marginLeft='12px';
+     enlace.href='#simulacros/'+encodeURIComponent(coId)+'/'+encodeURIComponent(client.codigo)+'/'+encodeURIComponent(r.id);
+     if(destino===r.id){destino=null;revisar()}
     }
+    if(destino){poner(list,'p',pub.datos.some(p=>p.informe.id===destino)?'Este informe ya está aprobado.':'Esta revisión ya no está pendiente.');destino=null}
    }
    sel.onchange=()=>run(ver);if(sel.value)await ver()
   }
