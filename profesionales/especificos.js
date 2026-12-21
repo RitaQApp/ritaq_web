@@ -372,15 +372,15 @@ export async function especificos(ctx){
  };
  function botonesDos(g,regresar){
   for(const t of otros){
-   const acceso=t===otros[0]||t==='PLANOS';
+   const cap=/^([45])\./.exec(t)?.[1];
    const b=boton(t,async()=>{
     g.inert=true;
-    try{await editarDos(ctx,dos,regresar,t==='PLANOS'?'anexo':'edit');}
-    catch(e){poner(panel,'p','Error al abrir el capítulo 2. '+e.message,'not106 mal106');}
+    try{if(cap)return await fichaMedios(ctx,cap,t,regresar);await editarDos(ctx,dos,regresar,t==='PLANOS'?'anexo':'edit');}
+    catch(e){poner(panel,'p','Error al abrir '+t+'. '+e.message,'not106 mal106');}
     finally{g.inert=false;}
    });
-   b.disabled=!acceso||!dos;
-   poner(b,'small',!acceso?'Formulario pendiente en Gatera':!dos?'Pendiente de aprobación':t==='PLANOS'?'Anexo del capítulo 2':dos.nombre);g.append(b);
+   b.disabled=!cap&&!dos;
+   poner(b,'small',cap?'Formulario por instalación':!dos?'Pendiente de aprobación':t==='PLANOS'?'Anexo del capítulo 2':dos.nombre);g.append(b);
   }
  }
  if(!base){
@@ -632,4 +632,54 @@ async function editarDos(ctx,version,regresar,modo){
   }
  }
  pintar();window.addEventListener('beforeunload',avisoSalida);document.addEventListener('click',exterior,true);
+}
+
+const seccionesPAU={
+ '4':['Medios materiales de protección contra incendios','Detección, alarma y comunicaciones','Alumbrado, señalización y ayudas a la evacuación','Medios humanos y organización de emergencias'],
+ '5':['Mantenimiento preventivo de las instalaciones de riesgo','Mantenimiento de las instalaciones de protección','Inspecciones de seguridad y registro de actuaciones']
+};
+async function fichaMedios(ctx,cap,t,volver){
+ const {panel,centro,ruta}=ctx, titulo=t.slice(3), campos=seccionesPAU[cap];
+ const ambito=[ruta,centro.id,centro.plan.id,cap];
+ const archivo=(await fichero(ambito)).replace('PAU1_', 'PAU'+cap+'_');
+ const anterior=await opcional(archivo,null);
+ const previos=centro.plan.elementos.filter(x=>String(x.formularioPAU)===cap);
+ const previo=previos[0], dato=anterior.datos;
+ if(previos.length>1||dato&&(!mismo(dato.ambito,ambito)||dato.version!==1||!Array.isArray(dato.textos)||dato.textos.length!==campos.length||dato.textos.some(x=>typeof x!=='string')))throw Error('Revisa la versión y la instalación del borrador.');
+ if(previo&&previo.plantillaId!=='medios-'+cap+'-1')throw Error('El capítulo existente usa otra estructura.');
+ let rev=anterior.rev, sucio=false;
+ const id=previo?.id||dato?.id||crypto.randomUUID();
+ const root=el('section'), estado=el('p');
+ const aviso=e=>{if(sucio){e.preventDefault();e.returnValue='';}};
+ const cerrar=()=>window.removeEventListener('beforeunload',aviso);
+ const atras=boton('Volver a específicos',()=>{if(!sucio||confirm('¿Salir sin guardar los cambios?')){cerrar();volver();}});
+ root.append(atras);poner(root,'h3',t);poner(root,'strong',centro.nombre);
+ poner(root,'p','Indica los datos de esta instalación. Si un apartado no procede, explica el motivo. El borrador admite apartados incompletos.');
+ const entradas=campos.map((nombre,i)=>{
+   const label=poner(root,'label','');label.style.display='block';
+   poner(label,'h4',cap+'.'+(i+1)+' '+nombre);
+   const area=poner(label,'textarea','');area.rows=5;area.style.cssText='display:block;width:100%;box-sizing:border-box;font:inherit;padding:10px';
+   area.value=dato?.textos[i]??previo?.children?.[0]?.children?.[i]?.children?.[0]?.texto??'';
+   area.oninput=()=>{sucio=true;estado.textContent='Cambios sin guardar';};return area;
+ });
+ async function guardarFicha(enviar){
+  if(root.inert)return;
+  const textos=entradas.map(e=>e.value.trim());
+  if(enviar&&textos.includes('')){estado.textContent='Completa los apartados antes de enviar.';entradas[textos.indexOf('')].focus();return;}
+  root.inert=true;estado.textContent='Guardando…';
+  try{
+   const real=await grabarBorrador(archivo,{version:1,ambito,id,textos},rev);
+   rev=real.rev;sucio=false;estado.textContent='Borrador guardado y verificado en Dropbox · '+centro.nombre;
+   if(!enviar)return;
+   if(centro.plan.elementos.some(x=>x!==previo&&String(x.posicionPlan)===cap))throw Error('Ya hay otro elemento en esta posición. Se conserva el borrador.');
+   const bloque=(tipo,id,titulo,children=[],texto='')=>({tipo,id,titulo,children,texto,filas:[],numero:'',imagen:'',pie:''});
+   const apartados=campos.map((n,i)=>bloque('apartado',id+'-a'+i,n,[bloque('texto',id+'-t'+i,'',[],textos[i])]));
+   const doc={family:'09',revision:'1',plantillaId:'medios-'+cap+'-1',id,codigo:'ESP-00'+cap,titulo,posicionPlan:cap,formularioPAU:cap,children:[bloque('capitulo','pau'+cap,titulo,apartados)]};
+   estado.textContent='Incorporando al plan para revisión…';await ctx.enviar(doc);cerrar();
+  }catch(e){estado.textContent='No se ha completado la operación. '+e.message;}
+  finally{root.inert=false;}
+ }
+ estado.setAttribute('role','status');
+ root.append(boton('Guardar borrador',()=>guardarFicha(false)),boton('Guardar definitivo',()=>guardarFicha(true)),estado);
+ panel.replaceChildren(root);window.addEventListener('beforeunload',aviso);
 }
