@@ -34,6 +34,11 @@ td,th{padding:3px;border-bottom:1px solid #bbc9cf;text-align:left;overflow-wrap:
 .indice .texto{min-width:0;max-width:calc(100% - 35pt);text-align:justify}
 .indice .puntos{flex:1;border-bottom:1px dotted #697689}
 .indice .numero{width:25pt;text-align:right;flex:none}
+.cambiosPDF{margin:0 0 6pt;color:#000;font:9pt/1.15 Tecnico,sans-serif}
+.cambiosPDF td,.cambiosPDF th{padding:1.5pt 5pt;border:.65pt solid black;background:white;color:black;font:inherit}
+.cambiosPDF th{font-weight:bold;color:#00555a}
+.cambiosPDF td:first-child{width:62pt}.cambiosPDF td:last-child{width:85pt}
+.cambiosPDF th[colspan]{text-align:center;font-size:10.5pt}
 .indice .sub{padding-left:12pt}
 @media screen{body{background:#e2e8ec}.hoja{margin:10px auto;box-shadow:0 1px 5px #00206030}}
 `;
@@ -107,12 +112,25 @@ function paginar(d,cab,origen){
  for(const n of Array.from(origen.children))procesar(n);
  return {paginas,entradas};
 }
-function indice(d,cab,avisos,entradas){
+function indice(d,cab,avisos,entradas,listaCambios){
+ function insertar(){
+  let tabla,filas;
+  function iniciar(){
+   tabla=el('table');tabla.className='cambiosPDF';filas=el('tbody');const pie=el('tfoot'),tit=el('tr'),rot=el('tr'),th=el('th','CONTROL DE CAMBIOS');
+   th.colSpan=3;rot.append(th);for(const s of ['VERSIÓN','MODIFICACIÓN','FECHA'])tit.append(el('th',s));
+   pie.append(tit,rot);tabla.append(filas,pie);main.append(tabla);
+  }
+  iniciar();
+  for(const a of listaCambios){
+   const tr=el('tr');for(const s of a)tr.append(el('td',s));filas.append(tr);
+   if(!cabe(main)){tr.remove();if(!filas.children.length)tabla.remove();const h=hoja(d,cab);hojas.push(h);main=h.main;iniciar();filas.append(tr);}
+  }
+ }
  const hojas=[],numeros=[];
  let main;
  function nueva(){
    const h=hoja(d,cab);hojas.push(h);main=h.main;
-   if(hojas.length===1)main.append(...avisos);
+   if(hojas.length===1){main.append(...avisos);if(listaCambios.length)insertar();if(main.clientHeight-main.scrollHeight<0||main.lastElementChild.getBoundingClientRect().bottom+40>main.getBoundingClientRect().bottom){nueva();return;}}
    const titulo=el('div','ÍNDICE');titulo.style.cssText='font:bold 10pt/1 Tecnico,sans-serif;color:#002060';
    main.append(titulo);
  }
@@ -197,7 +215,18 @@ export async function imprimir(w,c,elegidos,organizacion,centro,parcial,firmas={
    cab.remove();origen.remove();
    const {paginas,entradas}=paginar(d,cab,origen);
    if(!entradas.length)entradas.push({texto:'Contenido seleccionado',pagina:1});
-   const primeras=indice(d,cab,avisos,entradas);
+   const filasPDF=[];
+   if(firmas.incluirLicencia===true){
+    for(const o of elegidos){
+     const doc=o.doc||{},hist=firmas.cambios?.[doc.id];
+     const lista=Array.isArray(hist)&&hist.length?hist:[{fecha:doc.fechaAprobacion||doc.fecha,motivo:'Edición inicial'}];
+     lista.forEach((v,i)=>{
+      const fecha=String(v.fecha||'').slice(0,10);
+      filasPDF.push([String(i).padStart(2,'0'),(elegidos.length>1?String(o.titulo||doc.titulo||'Organización').slice(0,140)+' · ':'')+v.motivo,/^\d{4}-\d{2}-\d{2}$/.test(fecha)?fecha.split('-').reverse().join('/'):'-']);
+     });
+    }
+   }
+   const primeras=indice(d,cab,avisos,entradas,filasPDF.reverse());
    if(centro)cajasFirma(primeras[0].h,firmas);
    const todas=[...primeras,...paginas];
    d.body.replaceChildren(...todas.map(x=>x.h));
